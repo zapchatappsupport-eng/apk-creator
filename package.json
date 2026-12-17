@@ -12,14 +12,12 @@
     "start:api": "node backend/server.mjs"
   },
   "dependencies": {
-    "adm-zip": "^0.5.16",
     "busboy": "^1.6.0",
     "sharp": "^0.33.5",
     "yauzl": "^3.2.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {
-    "@types/adm-zip": "^0.5.5",
     "@types/busboy": "^1.5.4",
     "@types/node": "^22.10.2",
     "@types/yauzl": "^2.10.3",
