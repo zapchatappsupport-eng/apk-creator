@@ -4,7 +4,9 @@
   "private": true,
   "description": "Build Android WebView APKs from ZIP, HTML, or URL",
   "license": "MIT",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsc -p engine/tsconfig.json",
     "typecheck": "tsc -p engine/tsconfig.json --noEmit",
@@ -15,7 +17,8 @@
     "busboy": "^1.6.0",
     "sharp": "^0.33.5",
     "yauzl": "^3.2.0",
-    "zod": "^3.24.1"
+    "zod": "^3.24.1",
+    "firebase-admin": "^13.0.0"
   },
   "devDependencies": {
     "@types/busboy": "^1.5.4",
