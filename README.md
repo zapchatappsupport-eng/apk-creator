@@ -64,7 +64,7 @@ Defaults:
 - `MAX_STATUS_REQUESTS_PER_MINUTE=120` — public status polls allowed per client IP per minute.
 
 Optional:
-- `CORS_ORIGIN`: comma-separated exact browser origins, e.g. `https://your-site.vercel.app,https://www.example.com`. Each origin is matched exactly; do not include URL paths. Set this to the Vercel frontend origin so browsers can upload directly to the Render backend.
+- `CORS_ORIGIN`: optional comma-separated exact browser origins. Leave blank when using the test page served by Render itself or a separate Vercel download-only landing page. Set it only when a browser page on another origin calls the Render API; do not include URL paths.
 
 ### Start locally
 
@@ -88,7 +88,7 @@ The server listens on `http://localhost:3000` by default. Open `GET /` for the s
    - `GITHUB_REF=main`
    - `MAX_UPLOAD_MB=50`, `MAX_LOGO_MB=5`, `MAX_UNZIPPED_MB=2048`, `MAX_ZIP_FILES=20000`
    - `MAX_CONCURRENT_BUILDS=3`, `MAX_REQUESTS_PER_MINUTE=10`, `MAX_BUILDS_PER_IP_PER_DAY=10`, `MAX_STATUS_REQUESTS_PER_MINUTE=120`
-   - `CORS_ORIGIN=https://YOUR-VERCEL-DOMAIN.vercel.app` (replace with the exact origin; multiple origins can be comma-separated).
+   - `CORS_ORIGIN` can be left blank for the Render-hosted test page. Set exact origins only if another website directly calls the API.
    - `API_SECRET` is optional until protected admin routes are enabled. If set, keep it only in Render's environment.
 4. Do not set `PORT`; Render supplies it. After deploy, open the Render service URL to use the test page at `/`.
 5. In the Vercel frontend, call the Render URL directly for both `POST /api/build` and status polling. For HTML/ZIP, send `FormData` with `config`, `appFile`, and optional `logo`; do not route file uploads through a Vercel function.
@@ -129,7 +129,7 @@ For JSON requests, `zip` and `html` sources must still be repository-relative pa
 
 ### Configure limits for self-hosting
 
-Set `MAX_UPLOAD_MB` and `MAX_LOGO_MB` in the backend host's environment. Also add matching GitHub Actions **repository variables** named `MAX_UPLOAD_MB`, `MAX_LOGO_MB`, `MAX_UNZIPPED_MB`, and `MAX_ZIP_FILES` if you want the runner-side engine limits changed; the workflow defaults to 1024, 5, 2048, and 20000 respectively. Keep the backend upload limits and workflow runner limits aligned.
+Set `MAX_UPLOAD_MB` and `MAX_LOGO_MB` in the backend host's environment. Also add matching GitHub Actions **repository variables** named `MAX_UPLOAD_MB`, `MAX_LOGO_MB`, `MAX_UNZIPPED_MB`, and `MAX_ZIP_FILES` if you want the runner-side engine limits changed; the workflow defaults to 50, 5, 2048, and 20000 respectively. Keep the backend upload limits and workflow runner limits aligned.
 
 ### Security and operational notes
 
