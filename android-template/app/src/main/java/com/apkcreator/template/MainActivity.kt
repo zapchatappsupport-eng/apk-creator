@@ -6,12 +6,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.BitmapFactory
-import android.view.Gravity
+import android.view.*
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.*
-import android.widget.FrameLayout
-import android.widget.Toast
+import android.widget.*
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
@@ -73,7 +72,7 @@ class MainActivity : Activity() {
  }}
  private fun color(s:String)=try{Color.parseColor(s)}catch(_:Exception){Color.BLACK}
  private fun offline(){web.loadData("<meta name='viewport' content='width=device-width'><body style='font:16px system-ui;text-align:center;padding:20vh 8vw'><h2>You're offline</h2><p>Check your connection and retry.</p><button onclick='location.reload()'>Retry</button></body>","text/html","UTF-8")}
- private fun isSelected(p:String)=when(p){Manifest.permission.CAMERA->selected.contains("camera");Manifest.permission.RECORD_AUDIO->selected.contains("microphone");Manifest.permission.ACCESS_FINE_LOCATION->selected.contains("location");else->false}
+ private fun isSelected(p:String)=when(p){Manifest.permission.CAMERA->selected.contains("camera");Manifest.permission.RECORD_AUDIO->selected.contains("microphone");Manifest.permission.ACCESS_FINE_LOCATION->selected.contains("location");Manifest.permission.POST_NOTIFICATIONS->selected.contains("notifications");else->false}
  private fun askSelectedAtLaunch(){val p=mutableListOf<String>();if(selected.contains("camera"))p.add(Manifest.permission.CAMERA);if(selected.contains("microphone"))p.add(Manifest.permission.RECORD_AUDIO);if(selected.contains("location"))p.add(Manifest.permission.ACCESS_FINE_LOCATION);if(selected.contains("notifications")&&android.os.Build.VERSION.SDK_INT>=33)p.add(Manifest.permission.POST_NOTIFICATIONS);askMany(p){}}
  private fun ask(p:String,done:(Boolean)->Unit){askMany(listOf(p),done)}
  private fun askMany(list:List<String>,done:(Boolean)->Unit){val applicable=list.filter{it!=Manifest.permission.POST_NOTIFICATIONS||android.os.Build.VERSION.SDK_INT>=33};val missing=applicable.filter{ContextCompat.checkSelfPermission(this,it)!=PackageManager.PERMISSION_GRANTED};if(missing.isEmpty()){done(true);return};permissionCallback=done;permissionRequestCode++;ActivityCompat.requestPermissions(this,missing.toTypedArray(),permissionRequestCode)}
