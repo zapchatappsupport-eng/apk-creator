@@ -70,12 +70,30 @@ Optional:
 
 ```bash
 cp .env.example .env
-# Edit .env and set API_SECRET and GITHUB_TOKEN.
+# Edit .env and set GITHUB_TOKEN; API_SECRET is only for admin routes.
 npm install
 npm run start:api
 ```
 
 The server listens on `http://localhost:3000` by default. Open `GET /` for the simple phone-friendly test page. Environment variables must be loaded by your shell/process manager; Node does not automatically read `.env` files. For example, on macOS/Linux you can run `set -a; . ./.env; set +a; npm run start:api`. Use your host's environment-variable/secrets settings in production.
+
+### Deploy on Render (phone-friendly)
+
+1. In Render, choose **New → Web Service**, connect this GitHub repository, and select branch `main`.
+2. Runtime: **Node**. Build command: `npm install`. Start command: `npm run start:api`. Health check path: `/health`.
+3. Add these environment variables in Render (do not add secrets to Vercel/browser code):
+   - `GITHUB_TOKEN`: repository-scoped fine-grained token with Actions Read/Write and Contents Read/Write.
+   - `GITHUB_REPOSITORY=zapchatappsupport-eng/apk-creator`
+   - `GITHUB_WORKFLOW_FILE=build.yml`
+   - `GITHUB_REF=main`
+   - `MAX_UPLOAD_MB=1024`, `MAX_LOGO_MB=5`, `MAX_UNZIPPED_MB=2048`, `MAX_ZIP_FILES=20000`
+   - `MAX_CONCURRENT_BUILDS=3`, `MAX_REQUESTS_PER_MINUTE=10`, `MAX_BUILDS_PER_IP_PER_DAY=10`, `MAX_STATUS_REQUESTS_PER_MINUTE=120`
+   - `CORS_ORIGIN=https://YOUR-VERCEL-DOMAIN.vercel.app` (replace with the exact origin; multiple origins can be comma-separated).
+   - `API_SECRET` is optional until protected admin routes are enabled. If set, keep it only in Render's environment.
+4. Do not set `PORT`; Render supplies it. After deploy, open the Render service URL to use the test page at `/`.
+5. In the Vercel frontend, call the Render URL directly for both `POST /api/build` and status polling. For HTML/ZIP, send `FormData` with `config`, `appFile`, and optional `logo`; do not route file uploads through a Vercel function.
+
+The current per-IP counters, daily cap, queue, and concurrency tracking are in-memory and reset when the Render process restarts. Keep one backend instance for this version. Render free instances may sleep when idle, and large uploads should be tested progressively against the host's request/body limits.
 
 ### API endpoints
 
@@ -83,7 +101,7 @@ The server listens on `http://localhost:3000` by default. Open `GET /` for the s
 - `GET /health` — unauthenticated liveness check.
 - `POST /api/build` — public build request; no `API_SECRET` or Authorization header. JSON body: `{"config": <build-config-json>}`. For uploaded apps, use multipart/form-data with a `config` JSON field, a required `appFile` file field, and an optional `logo` file field. Returns HTTP 202 with a `requestId` and `statusUrl`.
 - `GET /api/build/{requestId}` — public status lookup; no secret required. Returns queued/running/completed status, queue position, GitHub run URL, conclusion, and public APK URL.
-- `/api/admin/*` — reserved for admin-only operations; requires `Authorization: Bearer <API_SECRET>`. Current build/status endpoints are public. Returns queued/running/completed status, queue position, GitHub run URL, conclusion, and (on success) a public GitHub Release APK URL.
+- `/api/admin/*` — reserved for admin-only operations; requires `Authorization: Bearer <API_SECRET>`. Current build/status endpoints are public.
 
 Example JSON URL build:
 
@@ -98,7 +116,6 @@ Example multipart upload (the config file contains a complete build config with 
 
 ```bash
 curl -X POST http://localhost:3000/api/build \
-  -H "Authorization: Bearer $API_SECRET" \
   -F 'config=<build-config-upload.json;type=application/json' \
   -F 'appFile=@my-website.zip' \
   -F 'logo=@my-logo.png'
