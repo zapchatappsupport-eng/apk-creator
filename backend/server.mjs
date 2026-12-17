@@ -86,6 +86,63 @@ const $=id=>document.getElementById(id),form=$('f'),type=$('type'),source=$('sou
 function sync(){source.type=type.value==='url'?'url':'file';source.accept=type.value==='html'?'.html,.htm,text/html':type.value==='zip'?'.zip,application/zip':'';logo.disabled=type.value==='url';}type.addEventListener('change',sync);sync();
 form.addEventListener('submit',async e=>{e.preventDefault();go.disabled=true;download.hidden=true;status.textContent='Submitting build...';try{const k=type.value,cfg={source:{type:k,value:k==='url'?source.value.trim():k==='html'?'upload.html':'upload.zip'},app:{name:$('appName').value.trim(),logo:'',packageName:'',versionName:'1.0.0',versionCode:1,minSdk:23},splash:{mode:'default',image:null},bars:{mode:'color',top:'#000000',bottom:'#000000'},notifications:{enabled:false},permissions:[]};let r;if(k==='url')r=await fetch('/api/build',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({config:cfg})});else{const d=new FormData();d.append('config',JSON.stringify(cfg));if(!source.files[0])throw Error('Choose an app file.');d.append('appFile',source.files[0]);if(logo.files[0])d.append('logo',logo.files[0]);r=await fetch('/api/build',{method:'POST',body:d});}let b=await r.json();if(!r.ok)throw Error(b.error||'Build request failed');status.textContent='Queued: '+b.requestId;for(let i=0;i<540;i++){await new Promise(ok=>setTimeout(ok,10000));r=await fetch(b.statusUrl);b=await r.json();status.textContent='Status: '+b.status+(b.queuePosition?' (queue '+b.queuePosition+')':'');if(b.status==='completed'){if(b.downloadUrl){download.href=b.downloadUrl;download.textContent='Download APK';download.hidden=false;}else status.textContent+=' — download link not available yet.';break;}if(b.status==='failed')throw Error(b.error||'Build failed. Check Actions logs.');if(i===539)status.textContent='Still processing. Request ID: '+b.requestId;}}catch(err){status.textContent=err.message;}finally{go.disabled=false;}});
 </script></body></html>`;
-const server=createServer(async(req,res)=>{try{if(!cors(req,res))return send(res,403,{error:"Origin not allowed."});if(req.method==="OPTIONS"){res.writeHead(204);return res.end();}const u=new URL(req.url||"/","http://localhost");if(req.method==="GET"&&u.pathname==="/"){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});return res.end(TEST_PAGE);}if(req.method==="GET"&&u.pathname==="/health")return send(res,200,{ok:true,service:"apk-creator-api"});if(u.pathname.startsWith("/api/admin/")){if(!auth(req))return send(res,401,{error:"Unauthorized."});return send(res,404,{error:"Admin endpoint not implemented."});}if(req.method==="POST"&&u.pathname==="/api/build")return await handleBuild(req,res);const m=req.method==="GET"&&u.pathname.match(/^\/api\/build\/([0-9a-f-]{36})$/i);if(m){if(!statusRate(req))return send(res,429,{error:"Status rate limit exceeded: maximum "+MAX_STATUS_REQUESTS_PER_MINUTE+" requests per minute per IP."});const id=m[1],j=jobs.get(id);if(j)return send(res,200,{requestId:id,status:j.state,conclusion:j.conclusion||null,runUrl:j.runUrl||null,downloadUrl:j.downloadUrl||null,error:j.error||null,queuePosition:j.state==="queued"?queue.indexOf(j)+1:0,activeBuilds:activeCount,maxConcurrentBuilds:MAX_CONCURRENT_BUILDS});const run=await findRun(id);if(!run)return send(res,404,{error:"Build request not found on this backend."});const rel=run.status==="completed"&&run.conclusion==="success"?await publicRelease("apk-"+id):null;return send(res,200,{requestId:id,status:run.status,conclusion:run.conclusion||null,runUrl:run.html_url,downloadUrl:rel?.assets?.find(a=>a.name==="app.apk")?.browser_download_url||null});}return send(res,404,{error:"Not found."});}catch(e){console.error("[api]",e);return send(res,e.status||500,{error:e.status?e.message:"Backend request failed. Check server logs and GitHub token permissions."});}});
+
+async function handleMcp(req,res){
+ let message;
+ try { message=JSON.parse((await read(req)).toString("utf8")); }
+ catch { return send(res,400,{jsonrpc:"2.0",id:null,error:{code:-32700,message:"Invalid JSON-RPC request."}}); }
+ const id=message.id??null, method=message.method, params=message.params||{};
+ const reply=(result)=>send(res,200,{jsonrpc:"2.0",id,result});
+ const fail=(code,messageText)=>send(res,200,{jsonrpc:"2.0",id,error:{code,message:messageText}});
+ if(method==="notifications/initialized") { res.writeHead(202); return res.end(); }
+ if(method==="ping") return reply({});
+ if(method==="initialize") return reply({
+  protocolVersion:params.protocolVersion||"2025-03-26",
+  capabilities:{tools:{}},
+  serverInfo:{name:"the-apk-creator",version:"1.0.0"}
+ });
+ if(method==="tools/list") return reply({tools:[
+  {name:"create_apk_build",description:"Create an APK build from a validated build-config JSON object. URL sources are supported directly; uploaded HTML/ZIP files should use POST /api/build multipart.",inputSchema:{type:"object",properties:{config:{type:"object",description:"Complete build configuration matching build-config.json."},fcmToken:{type:"string",description:"Optional FCM device token for build notifications."}},required:["config"]}},
+  {name:"get_build_status",description:"Get the current status, queue position and GitHub Actions run URL for an APK build.",inputSchema:{type:"object",properties:{requestId:{type:"string"}},required:["requestId"]}},
+  {name:"get_apk_download",description:"Get the public app.apk download URL after a successful build.",inputSchema:{type:"object",properties:{requestId:{type:"string"}},required:["requestId"]}}
+ ]});
+ if(method!=="tools/call") return fail(-32601,"Method not found.");
+ const name=params.name,args=params.arguments||{};
+ try {
+  if(name==="create_apk_build"){
+   const body=JSON.stringify({config:args.config});
+   const fakeReq=Readable.from([Buffer.from(body)]);
+   fakeReq.method="POST";fakeReq.url="/api/build";
+   fakeReq.headers={...req.headers,"content-type":"application/json","x-fcm-token":typeof args.fcmToken==="string"?args.fcmToken:""};
+   fakeReq.socket=req.socket;
+   const fakeRes={statusCode:200,body:"",writeHead(code){this.statusCode=code;},end(value){this.body=String(value||"");}};
+   await handleBuild(fakeReq,fakeRes);
+   const payload=JSON.parse(fakeRes.body||"{}");
+   if(fakeRes.statusCode<200||fakeRes.statusCode>=300) throw new Error(payload.error||"Build request rejected.");
+   return reply({content:[{type:"text",text:"Build accepted: "+payload.requestId}],structuredContent:payload});
+  }
+  if(name==="get_build_status"||name==="get_apk_download"){
+   const requestId=String(args.requestId||"");
+   if(!/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error("A valid build requestId is required.");
+   if(!statusRate(req)) throw new Error("Status rate limit exceeded.");
+   const job=jobs.get(requestId);
+   let status;
+   if(job){
+    status={requestId,status:job.state,conclusion:job.conclusion||null,runUrl:job.runUrl||null,downloadUrl:job.downloadUrl||null,error:job.error||null,queuePosition:job.state==="queued"?queue.indexOf(job)+1:0};
+   } else {
+    const run=await findRun(requestId);
+    if(!run) throw new Error("Build request not found.");
+    const rel=run.status==="completed"&&run.conclusion==="success"?await publicRelease("apk-"+requestId):null;
+    status={requestId,status:run.status,conclusion:run.conclusion||null,runUrl:run.html_url,downloadUrl:rel?.assets?.find(a=>a.name==="app.apk")?.browser_download_url||null};
+   }
+   if(name==="get_apk_download"&&!status.downloadUrl) throw new Error("APK download is not ready yet.");
+   const payload=name==="get_apk_download"?{requestId,fileName:"app.apk",mimeType:"application/vnd.android.package-archive",downloadUrl:status.downloadUrl}:status;
+   return reply({content:[{type:"text",text:name==="get_apk_download"?"APK download URL: "+payload.downloadUrl:"Build status: "+status.status}],structuredContent:payload});
+  }
+  return fail(-32602,"Unknown tool name.");
+ } catch(e) { return reply({content:[{type:"text",text:e.message||"MCP tool failed."}],isError:true}); }
+}
+
+const server=createServer(async(req,res)=>{try{if(!cors(req,res))return send(res,403,{error:"Origin not allowed."});if(req.method==="OPTIONS"){res.writeHead(204);return res.end();}const u=new URL(req.url||"/","http://localhost");if(req.method==="GET"&&u.pathname==="/"){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});return res.end(TEST_PAGE);}if(req.method==="GET"&&u.pathname==="/health")return send(res,200,{ok:true,service:"apk-creator-api"});if(u.pathname.startsWith("/api/admin/")){if(!auth(req))return send(res,401,{error:"Unauthorized."});return send(res,404,{error:"Admin endpoint not implemented."});}if(req.method==="POST"&&u.pathname==="/api/build")return await handleBuild(req,res);if(req.method==="POST"&&u.pathname==="/api/mcp")return await handleMcp(req,res);const m=req.method==="GET"&&u.pathname.match(/^\/api\/build\/([0-9a-f-]{36})$/i);if(m){if(!statusRate(req))return send(res,429,{error:"Status rate limit exceeded: maximum "+MAX_STATUS_REQUESTS_PER_MINUTE+" requests per minute per IP."});const id=m[1],j=jobs.get(id);if(j)return send(res,200,{requestId:id,status:j.state,conclusion:j.conclusion||null,runUrl:j.runUrl||null,downloadUrl:j.downloadUrl||null,error:j.error||null,queuePosition:j.state==="queued"?queue.indexOf(j)+1:0,activeBuilds:activeCount,maxConcurrentBuilds:MAX_CONCURRENT_BUILDS});const run=await findRun(id);if(!run)return send(res,404,{error:"Build request not found on this backend."});const rel=run.status==="completed"&&run.conclusion==="success"?await publicRelease("apk-"+id):null;return send(res,200,{requestId:id,status:run.status,conclusion:run.conclusion||null,runUrl:run.html_url,downloadUrl:rel?.assets?.find(a=>a.name==="app.apk")?.browser_download_url||null});}return send(res,404,{error:"Not found."});}catch(e){console.error("[api]",e);return send(res,e.status||500,{error:e.status?e.message:"Backend request failed. Check server logs and GitHub token permissions."});}});
 server.requestTimeout=60*60*1000;server.headersTimeout=65*60*1000;server.keepAliveTimeout=5000;
 if(!GITHUB_TOKEN)console.warn("GITHUB_TOKEN is missing.");server.listen(PORT,"0.0.0.0",()=>console.log("APK Creator API listening on "+PORT+" (MAX_UPLOAD_MB="+MAX_UPLOAD_MB+", MAX_LOGO_MB="+MAX_LOGO_MB+", MAX_CONCURRENT_BUILDS="+MAX_CONCURRENT_BUILDS+", MAX_BUILDS_PER_IP_PER_DAY="+MAX_BUILDS_PER_IP_PER_DAY+")"));
