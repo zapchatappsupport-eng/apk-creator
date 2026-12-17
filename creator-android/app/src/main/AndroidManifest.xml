@@ -8,6 +8,13 @@
         android:label="The APK Creator"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
+        <service
+            android:name=".CreatorMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <activity
             android:name=".DashboardActivity"
             android:exported="false" />
