@@ -33,7 +33,7 @@ The API accepts build configuration JSON, dispatches the existing GitHub Actions
 ### Requirements and environment
 
 - Node.js 20 or newer.
-- A GitHub fine-grained personal access token restricted to this repository with **Actions: Read and write** repository permission. The API uses it only to dispatch the workflow and read run/artifact metadata. No Contents permission is needed.
+- A GitHub fine-grained personal access token restricted to this repository with **Actions: Read and write** and **Contents: Read and write** repository permissions. Contents permission is used to create temporary upload releases and publish APK releases.
 - Set the variables in `.env` (copy from `.env.example`). `.env` is ignored by Git.
 
 Required:
@@ -64,7 +64,7 @@ The server listens on `http://localhost:3000` by default. Environment variables 
 
 - `GET /health` — unauthenticated liveness check.
 - `POST /api/build` — authenticated build request. Body: `{"config": <build-config-json>}`. Returns HTTP 202 with a `requestId` and `statusUrl`.
-- `GET /api/build/{requestId}` — authenticated status lookup. Returns queued/running/completed status, GitHub run URL, conclusion, and (on success) the GitHub artifact download URL.
+- `GET /api/build/{requestId}` — authenticated status lookup. Returns queued/running/completed status, queue position, GitHub run URL, conclusion, and (on success) a public GitHub Release APK URL.
 
 Example:
 
@@ -94,13 +94,13 @@ Example `build-request.json`:
 
 Poll the returned status URL with the same Bearer token. The workflow can take several minutes; the initial API response only means the dispatch was accepted, not that an APK has already been built.
 
-For `zip` and `html` sources, `source.value` must be a repository-relative path to a file already committed to the selected repository branch. The API does not accept file uploads yet. For local logo and custom splash images, use repository-relative paths as well. URL sources can be used directly.
+For JSON requests, `zip` and `html` sources must still be repository-relative paths committed to the selected branch. For uploaded files, send `multipart/form-data` with a JSON `config` field and an `appFile` file field. Set `config.source.type` to `html` or `zip`; HTML is limited to 5 MiB, ZIP to 20 MiB compressed, and an optional `logo` file to 2 MiB (PNG/JPG only). ZIP entries are checked for path traversal and must contain `index.html`. Uploaded assets are stored in a short-lived draft release named `upload-<requestId>`, downloaded by the workflow, and deleted after the build. URL requests continue to use JSON and do not need an appFile.
 
 ### Security and operational notes
 
 - Never commit `.env`, GitHub tokens, API secrets, keystores, or signing passwords.
 - Never send `GITHUB_TOKEN` to a browser. Keep it only in the backend host's secret store.
-- The API requires a 32+ character API secret, checks it with a constant-time comparison, caps request size, validates build configuration, restricts repository-relative paths, and limits build submissions to 10 per minute per client IP (per server process).
+- The API requires a 32+ character API secret, checks it with a constant-time comparison, validates build configuration, validates upload file types and sizes, rejects ZIP-slip paths, limits requests to 10 per minute per IP, and caps the in-memory queue at 20 waiting requests (per server process). The API runs one queued build at a time.
 - Deploy the API behind HTTPS. Configure a single exact `CORS_ORIGIN` if a browser frontend needs cross-origin access.
 - The in-memory rate limit is per process and resets on restart; production deployments with multiple instances should add shared rate limiting and durable job tracking.
 - GitHub artifact download URLs require GitHub authentication for private repositories and expire according to GitHub's artifact retention policy.
