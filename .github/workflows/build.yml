@@ -23,9 +23,6 @@ on:
 permissions:
   contents: write
   actions: read
-concurrency:
-  group: apk-build-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -110,8 +107,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/${{ github.repository }}/releases?per_page=100" --paginate |
-            jq -r '[.[] | select(.tag_name | startswith("apk-"))] | sort_by(.created_at) | reverse | .[50:] | .[].tag_name' |
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[50:] | .[].tagName' |
             while read -r tag; do
               [ -z "$tag" ] || gh release delete "$tag" --yes --cleanup-tag
             done
