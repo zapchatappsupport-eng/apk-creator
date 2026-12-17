@@ -253,10 +253,10 @@ class DashboardActivity : AppCompatActivity() {
     private fun registerPushToken() {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+            prefs.edit().putString("fcm_token", token).apply()
             FirebaseFirestore.getInstance().collection("users").document(uid)
                 .collection("devices").document(token)
                 .set(mapOf("token" to token, "platform" to "android", "updatedAt" to FieldValue.serverTimestamp()))
-                .addOnSuccessListener { prefs.edit().putString("fcm_token", token).apply() }
         }
     }
 
