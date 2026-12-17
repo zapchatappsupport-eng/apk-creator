@@ -20,9 +20,90 @@ App package name is generated if empty. minSdk is fixed at 23 (Android 6.0). Opt
 
 Output: `dist/apk-creator.apk`; override with `--output path/app.apk`, config with `--config path/config.json`.
 
-## GitHub Actions
+## GitHub Actions APK build
 
-Go to Actions → Build APK → Run workflow on main. Choose the config path or keep `build-config.json`. Download the `apk-creator-apk` artifact from the completed run. It is a debug-signed APK.
+Go to Actions → Build APK → Run workflow on main. Keep the default `build-config.json` path for the repository sample, or supply another committed config path. Download the `apk-creator-apk` artifact from the completed run. It is a debug-signed APK.
+
+The workflow also accepts an optional base64-encoded JSON config for the backend API. When provided, it uses a temporary workspace file and removes it after the job; the original manual config-path workflow remains available.
+
+## Phase 2: backend API
+
+The API accepts build configuration JSON, dispatches the existing GitHub Actions workflow, and exposes a status endpoint. Android compilation remains on GitHub-hosted runners; the API server does not need an Android SDK.
+
+### Requirements and environment
+
+- Node.js 20 or newer.
+- A GitHub fine-grained personal access token restricted to this repository with **Actions: Read and write** repository permission. The API uses it only to dispatch the workflow and read run/artifact metadata. No Contents permission is needed.
+- Set the variables in `.env` (copy from `.env.example`). `.env` is ignored by Git.
+
+Required:
+- `API_SECRET`: random secret of at least 32 characters. Clients send it as `Authorization: Bearer <API_SECRET>`.
+- `GITHUB_TOKEN`: fine-grained token described above.
+
+Defaults:
+- `PORT=3000`
+- `GITHUB_REPOSITORY=zapchatappsupport-eng/apk-creator`
+- `GITHUB_WORKFLOW_FILE=build.yml`
+- `GITHUB_REF=main`
+
+Optional:
+- `CORS_ORIGIN`: exact origin of the browser frontend, e.g. `https://your-frontend.example`. Leave empty for server-to-server calls and local curl testing. Do not use `*` with an authenticated API.
+
+### Start locally
+
+```bash
+cp .env.example .env
+# Edit .env and set API_SECRET and GITHUB_TOKEN.
+npm install
+npm run start:api
+```
+
+The server listens on `http://localhost:3000` by default. Environment variables must be loaded by your shell/process manager; Node does not automatically read `.env` files. For example, on macOS/Linux you can run `set -a; . ./.env; set +a; npm run start:api`. Use your host's environment-variable/secrets settings in production.
+
+### API endpoints
+
+- `GET /health` — unauthenticated liveness check.
+- `POST /api/build` — authenticated build request. Body: `{"config": <build-config-json>}`. Returns HTTP 202 with a `requestId` and `statusUrl`.
+- `GET /api/build/{requestId}` — authenticated status lookup. Returns queued/running/completed status, GitHub run URL, conclusion, and (on success) the GitHub artifact download URL.
+
+Example:
+
+```bash
+curl http://localhost:3000/health
+
+curl -X POST http://localhost:3000/api/build \
+  -H "Authorization: Bearer $API_SECRET" \
+  -H "Content-Type: application/json" \
+  --data-binary @build-request.json
+```
+
+Example `build-request.json`:
+
+```json
+{
+  "config": {
+    "source": {"type": "url", "value": "https://example.com"},
+    "app": {"name": "Example Site", "logo": "", "packageName": "", "versionName": "1.0.0", "versionCode": 1, "minSdk": 23},
+    "splash": {"mode": "default", "image": null},
+    "bars": {"mode": "color", "top": "#000000", "bottom": "#000000"},
+    "notifications": {"enabled": false},
+    "permissions": []
+  }
+}
+```
+
+Poll the returned status URL with the same Bearer token. The workflow can take several minutes; the initial API response only means the dispatch was accepted, not that an APK has already been built.
+
+For `zip` and `html` sources, `source.value` must be a repository-relative path to a file already committed to the selected repository branch. The API does not accept file uploads yet. For local logo and custom splash images, use repository-relative paths as well. URL sources can be used directly.
+
+### Security and operational notes
+
+- Never commit `.env`, GitHub tokens, API secrets, keystores, or signing passwords.
+- Never send `GITHUB_TOKEN` to a browser. Keep it only in the backend host's secret store.
+- The API requires a 32+ character API secret, checks it with a constant-time comparison, caps request size, validates build configuration, restricts repository-relative paths, and limits build submissions to 10 per minute per client IP (per server process).
+- Deploy the API behind HTTPS. Configure a single exact `CORS_ORIGIN` if a browser frontend needs cross-origin access.
+- The in-memory rate limit is per process and resets on restart; production deployments with multiple instances should add shared rate limiting and durable job tracking.
+- GitHub artifact download URLs require GitHub authentication for private repositories and expire according to GitHub's artifact retention policy.
 
 ## Signing / notifications
 
@@ -40,7 +121,8 @@ Strict config validation, name/package sanitizing, HTML/ZIP/image size limits, Z
 
 - `android-template/`: Kotlin WebView app.
 - `engine/`: TypeScript config validation, source staging, icon generation, Gradle build.
-- `.github/workflows/build.yml`: manual build and APK artifact upload.
+- `backend/`: authenticated API that orchestrates GitHub Actions APK builds.
+- `.github/workflows/build.yml`: manual and backend-triggered build, artifact upload.
 - `docs/`: design notes.
 
-Backend API, MCP server, and full web UI are planned for later phases. See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md).
