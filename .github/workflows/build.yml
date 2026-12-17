@@ -1,8 +1,6 @@
 name: Build APK
 run-name: APK build / ${{ inputs.request_id || github.run_id }}
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       config:
