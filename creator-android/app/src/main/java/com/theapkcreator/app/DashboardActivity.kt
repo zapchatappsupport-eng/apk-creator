@@ -176,6 +176,22 @@ class DashboardActivity : AppCompatActivity() {
                 Toast.makeText(this, "Backend URL saved.", Toast.LENGTH_SHORT).show()
             }
         })
+        connection.addView(button("Test backend connection") {
+            val value = apiUrl.text.toString().trim().trimEnd('/')
+            if (!value.startsWith("https://")) {
+                Toast.makeText(this, "Enter your HTTPS Render URL first.", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Checking backend...", Toast.LENGTH_SHORT).show()
+                worker.execute {
+                    try {
+                        val health = getJson(value + "/health")
+                        runOnUiThread { Toast.makeText(this, if (health.optBoolean("ok")) "Backend connected." else "Backend did not confirm health.", Toast.LENGTH_LONG).show() }
+                    } catch (e: Exception) {
+                        runOnUiThread { Toast.makeText(this, "Connection failed: " + (e.message ?: "Check URL."), Toast.LENGTH_LONG).show() }
+                    }
+                }
+            }
+        })
 
         val source = section(root, "1. Website source", "Choose how your website will be loaded into the APK.")
         val choices = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
