@@ -358,7 +358,6 @@ class DashboardActivity : AppCompatActivity() {
             put("notifications", JSONObject().put("enabled", permissionNotifications.isChecked))
             put("permissions", permissions)
         }
-        prefs.edit().putString("api_url", base).apply()
         statusText.text = "Submitting build request..."
         worker.execute {
             try {
