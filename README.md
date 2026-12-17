@@ -94,7 +94,7 @@ Example multipart upload (the config file contains a complete build config with 
 ```bash
 curl -X POST http://localhost:3000/api/build \
   -H "Authorization: Bearer $API_SECRET" \
-  -F 'config=@build-config-upload.json;type=application/json' \
+  -F 'config=<build-config-upload.json;type=application/json' \
   -F 'appFile=@my-website.zip' \
   -F 'logo=@my-logo.png'
 ```
