@@ -136,10 +136,11 @@ The Vercel project exposes the shared connector URL at `https://theapkcreator.ve
 Required Vercel Production environment variables:
 - `FIREBASE_SERVICE_ACCOUNT_JSON`: one-line Firebase Admin service-account JSON for the same Firebase project. Keep it in Vercel's encrypted environment variables only.
 - `APK_CREATOR_BACKEND_URL`: the HTTPS base URL of the deployed Node backend (the Render Web Service URL). The Android app fetches this setting automatically from `/api/config`; users do not enter a backend URL.
+- `MCP_PROXY_SECRET`: a random secret of at least 32 characters. Set the exact same value in Vercel and the Render backend; it prevents clients from bypassing per-user MCP authentication by calling the backend directly.
 
 Publish `firebase/firestore.rules` to the Firebase project so each signed-in user can manage only their own MCP key document. The MCP function checks the presented Bearer key against the stored hash and verifies ownership of build IDs before allowing status/download lookups. MCP clients must send `Authorization: Bearer <user-api-key>` (or `X-API-Key`). Opening `/mcp` in a browser shows the key verification page; verifying there does not automatically configure the external MCP client, which must also be given the same key through its authentication settings.
 
-The Vercel MCP function proxies tool calls to the Node backend. The backend must be deployed and reachable before build tools can run. Do not expose the Firebase service account or GitHub token in the Android app or browser.
+The Vercel MCP function proxies tool calls to the Node backend. The backend must be deployed and reachable before build tools can run. Set `MCP_PROXY_SECRET` in the Render backend environment as well. Do not expose the Firebase service account, proxy secret, or GitHub token in the Android app or browser.
 
 ### MCP endpoint
 
