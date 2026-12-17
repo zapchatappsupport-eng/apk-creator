@@ -4,6 +4,8 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+val ciKeystorePath = System.getenv("ANDROID_KEYSTORE_FILE")
+
 android {
     namespace = "com.theapkcreator.app"
     compileSdk = 35
@@ -14,6 +16,25 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        if (ciKeystorePath != null) {
+            create("ci") {
+                storeFile = file(ciKeystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            if (ciKeystorePath != null) {
+                signingConfig = signingConfigs.getByName("ci")
+            }
+        }
     }
 
     compileOptions {
