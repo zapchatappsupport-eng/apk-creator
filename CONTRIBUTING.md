@@ -1,0 +1,3 @@
+# Contributing
+
+Use Node.js 20+, JDK 17, Android SDK 35, and Gradle 8.9. Run `npm install`, `npm run typecheck`, and `npm run build:apk` with the sample config before submitting. Keep signing keys, secrets, local SDK paths, and generated APKs out of Git. Document behavior and security implications for changes to input handling, WebView permissions, or archive extraction. Report security issues privately to the maintainer.
