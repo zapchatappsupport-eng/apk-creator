@@ -24,10 +24,10 @@ async function stageSource(c:BuildConfig,assets:string){
 export async function prepare(c:BuildConfig,work:string){
  const root=path.resolve("android-template"),project=path.join(work,"android");await fs.cp(root,project,{recursive:true});
  const assets=path.join(project,"app/src/main/assets");await stageSource(c,assets);await icons(c,project);
- const perms:Record<string,string[]>={camera:["android.permission.CAMERA"],microphone:["android.permission.RECORD_AUDIO"],location:["android.permission.ACCESS_FINE_LOCATION","android.permission.ACCESS_COARSE_LOCATION"],storage:["android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO"]};
+ const perms:Record<string,string[]>={camera:["android.permission.CAMERA"],microphone:["android.permission.RECORD_AUDIO"],location:["android.permission.ACCESS_FINE_LOCATION","android.permission.ACCESS_COARSE_LOCATION"],storage:["android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO"],notifications:["android.permission.POST_NOTIFICATIONS"]};
  const decl=[...new Set(c.permissions.flatMap(p=>perms[p]||[]))].map(p=>`    <uses-permission android:name="${p}" />`).join("\n");
  const mf=path.join(project,"app/src/main/AndroidManifest.xml");let xml=await fs.readFile(mf,"utf8");xml=xml.replace("<!-- GENERATED_PERMISSIONS -->",decl);await fs.writeFile(mf,xml);
- const id=c.app.packageName||packageFor(c.app.name);const safeName=c.app.name.replace(/[&<>"]/g,"");
+ const id=c.app.packageName||packageFor(c.app.name);const safeName=c.app.name.replace(/[&<>"]/g,"");\n const strings=path.join(project,"app/src/main/res/values/strings.xml");await fs.writeFile(strings,`<resources><string name="app_name">${safeName.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}</string></resources>`);
  await fs.appendFile(path.join(project,"gradle.properties"),[
  `APK_APP_NAME=${safeName.replace(/[^\w .-]/g,"")}`,`APK_APP_ID=${id}`,`APK_VERSION_NAME=${c.app.versionName}`,`APK_VERSION_CODE=${c.app.versionCode}`,`APK_SPLASH_MODE=${c.splash.mode}`,`APK_BAR_MODE=${c.bars.mode}`,`APK_STATUS_COLOR=${c.bars.top}`,`APK_NAV_COLOR=${c.bars.bottom}`,`APK_PERMISSIONS=${c.permissions.join(",")}`].join("\n")+"\n");
  if(c.splash.mode==="custom"){if(!c.splash.image)throw Error("splash.image is required for custom mode.");const b=await fs.readFile(c.splash.image);if(b.length>10*1024*1024)throw Error("Splash image exceeds 10 MiB.");await fs.copyFile(c.splash.image,path.join(assets,"custom-splash"));}
