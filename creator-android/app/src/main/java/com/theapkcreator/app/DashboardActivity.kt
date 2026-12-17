@@ -325,7 +325,6 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun submitBuild() {
-        val base = "https://theapkcreator.vercel.app"
         val name = appName.text.toString().trim()
         if (name.isBlank()) { statusText.text = "Enter an app name."; return }
         if (sourceType == "url" && websiteUrl.text.toString().trim().isBlank()) {
@@ -363,6 +362,7 @@ class DashboardActivity : AppCompatActivity() {
         statusText.text = "Submitting build request..."
         worker.execute {
             try {
+                val base = getJson("https://theapkcreator.vercel.app/api/config").getString("backendUrl").trimEnd('/')
                 val accepted = if (sourceType == "url") postJson(base + "/api/build", JSONObject().put("config", config))
                     else postMultipart(base + "/api/build", config)
                 val requestId = accepted.getString("requestId")
