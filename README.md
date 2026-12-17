@@ -46,8 +46,8 @@ The API accepts build configuration JSON or multipart file uploads, dispatches t
 - Set the variables in `.env` (copy from `.env.example`). `.env` is ignored by Git.
 
 Required:
-- `API_SECRET`: random secret of at least 32 characters. Clients send it as `Authorization: Bearer <API_SECRET>`.
-- `GITHUB_TOKEN`: fine-grained token described above.
+- `GITHUB_TOKEN`: fine-grained token described above. Required by the backend to dispatch GitHub Actions and manage upload/APK releases.
+- `API_SECRET`: optional for public builds; keep a random 32+ character value only for protected `/api/admin/*` routes when admin management endpoints are enabled. Never put it in browser code.
 
 Defaults:
 - `PORT=3000`
@@ -59,10 +59,12 @@ Defaults:
 - `MAX_UNZIPPED_MB=2048` — ZIP expanded-content limit (2 GiB).
 - `MAX_ZIP_FILES=20000` — ZIP entry limit.
 - `MAX_CONCURRENT_BUILDS=3` — maximum GitHub Actions builds dispatched at once (allowed range 1–20).
-- `MAX_REQUESTS_PER_MINUTE=10` — build requests allowed per client IP per minute.
+- `MAX_REQUESTS_PER_MINUTE=10` — build submissions allowed per client IP per minute.
+- `MAX_BUILDS_PER_IP_PER_DAY=10` — accepted build submissions per client IP per UTC day.
+- `MAX_STATUS_REQUESTS_PER_MINUTE=120` — public status polls allowed per client IP per minute.
 
 Optional:
-- `CORS_ORIGIN`: exact origin of the browser frontend, e.g. `https://your-frontend.example`. Leave empty for server-to-server calls and local curl testing. Do not use `*` with an authenticated API.
+- `CORS_ORIGIN`: comma-separated exact browser origins, e.g. `https://your-site.vercel.app,https://www.example.com`. Each origin is matched exactly; do not include URL paths. Set this to the Vercel frontend origin so browsers can upload directly to the Render backend.
 
 ### Start locally
 
@@ -73,20 +75,21 @@ npm install
 npm run start:api
 ```
 
-The server listens on `http://localhost:3000` by default. Environment variables must be loaded by your shell/process manager; Node does not automatically read `.env` files. For example, on macOS/Linux you can run `set -a; . ./.env; set +a; npm run start:api`. Use your host's environment-variable/secrets settings in production.
+The server listens on `http://localhost:3000` by default. Open `GET /` for the simple phone-friendly test page. Environment variables must be loaded by your shell/process manager; Node does not automatically read `.env` files. For example, on macOS/Linux you can run `set -a; . ./.env; set +a; npm run start:api`. Use your host's environment-variable/secrets settings in production.
 
 ### API endpoints
 
+- `GET /` — plain phone-friendly test page. Choose HTML, ZIP, or URL, enter an app name, optionally attach a PNG/JPG logo, and create an APK.
 - `GET /health` — unauthenticated liveness check.
-- `POST /api/build` — authenticated build request. JSON body: `{"config": <build-config-json>}`. For uploaded apps, use multipart/form-data with a `config` JSON field, a required `appFile` file field, and an optional `logo` file field. Returns HTTP 202 with a `requestId` and `statusUrl`.
-- `GET /api/build/{requestId}` — authenticated status lookup. Returns queued/running/completed status, queue position, GitHub run URL, conclusion, and (on success) a public GitHub Release APK URL.
+- `POST /api/build` — public build request; no `API_SECRET` or Authorization header. JSON body: `{"config": <build-config-json>}`. For uploaded apps, use multipart/form-data with a `config` JSON field, a required `appFile` file field, and an optional `logo` file field. Returns HTTP 202 with a `requestId` and `statusUrl`.
+- `GET /api/build/{requestId}` — public status lookup; no secret required. Returns queued/running/completed status, queue position, GitHub run URL, conclusion, and public APK URL.
+- `/api/admin/*` — reserved for admin-only operations; requires `Authorization: Bearer <API_SECRET>`. Current build/status endpoints are public. Returns queued/running/completed status, queue position, GitHub run URL, conclusion, and (on success) a public GitHub Release APK URL.
 
 Example JSON URL build:
 
 ```bash
 curl http://localhost:3000/health
 curl -X POST http://localhost:3000/api/build \
-  -H "Authorization: Bearer $API_SECRET" \
   -H "Content-Type: application/json" \
   --data-binary @build-request.json
 ```
@@ -115,9 +118,9 @@ Set `MAX_UPLOAD_MB` and `MAX_LOGO_MB` in the backend host's environment. Also ad
 
 - Never commit `.env`, GitHub tokens, API secrets, keystores, or signing passwords.
 - Never send `GITHUB_TOKEN` to a browser. Keep it only in the backend host's secret store.
-- The API requires a 32+ character API secret, checks it with a constant-time comparison, validates build configuration, streams uploads to disk with per-file limits, validates file signatures, rejects ZIP-slip paths and ZIP symlinks, limits ZIP expansion and entry count, limits requests per client IP per minute, and caps the in-memory queue at 100 waiting requests (per server process). It dispatches up to `MAX_CONCURRENT_BUILDS` builds at once (default 3); additional requests wait in the queue. The rate limiter, queue, and concurrency counter are per process and reset on restart; run a single backend instance unless you add shared coordination.
-- Deploy the API behind HTTPS. Configure a single exact `CORS_ORIGIN` if a browser frontend needs cross-origin access.
-- The in-memory rate limit is per process and resets on restart; production deployments with multiple instances should add shared rate limiting and durable job tracking.
+- Public build and status endpoints do not require `API_SECRET`. They enforce per-IP minute limits, a configurable daily build cap, upload/logo/ZIP limits, and build concurrency/queue limits. The API secret is reserved for `/api/admin/*` management routes and must never be exposed to browser code. Uploads are streamed to disk with per-file limits; file signatures are checked; ZIP-slip paths and ZIP symlinks are rejected; the in-memory queue is capped at 100 waiting requests (per server process). It dispatches up to `MAX_CONCURRENT_BUILDS` builds at once (default 3); additional requests wait in the queue. The rate limiter, queue, and concurrency counter are per process and reset on restart; run a single backend instance unless you add shared coordination.
+- Deploy the API behind HTTPS. Set `CORS_ORIGIN` to a comma-separated allowlist of exact Vercel frontend origins. Browser uploads should use the Render backend URL directly; do not proxy large upload bodies through Vercel.
+- Per-IP minute counters, daily build counters, the queue, and concurrency tracking are in memory per process and reset on restart. Use one backend instance for this implementation; multiple instances need shared rate limiting, daily counters, queue coordination, and durable job tracking.
 - GitHub release assets are temporary storage for uploaded files. The backend token needs Contents: Read and write; do not expose it to clients.
 
 ## Signing / notifications
@@ -136,7 +139,7 @@ Strict config validation, name/package sanitizing, HTML/ZIP/image size limits, Z
 
 - `android-template/`: Kotlin WebView app.
 - `engine/`: TypeScript config validation, source staging, icon generation, Gradle build.
-- `backend/`: authenticated API that orchestrates GitHub Actions APK builds.
+- `backend/`: public build/status API with a protected admin route boundary, orchestrating GitHub Actions APK builds.
 - `.github/workflows/build.yml`: manual and backend-triggered build, artifact upload.
 - `docs/`: design notes.
 
