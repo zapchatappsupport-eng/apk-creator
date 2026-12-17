@@ -18,6 +18,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.messaging.FirebaseMessaging
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.auth.FirebaseAuth
 import org.json.JSONArray
@@ -55,7 +58,7 @@ class DashboardActivity : AppCompatActivity() {
     private lateinit var splashOff: RadioButton
     private lateinit var root: LinearLayout
 
-    private val appPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->\n        if (granted) registerPushToken()\n    }\n\n    private val appPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             appFileUri = uri
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -230,6 +233,25 @@ class DashboardActivity : AppCompatActivity() {
         val history = section(root, "Recent builds", "Builds saved on this device.")
         renderHistory(history)
         root.addView(text("The APK Creator • Free to use", 11f, Color.rgb(123, 138, 160)).apply { gravity = Gravity.CENTER })
+    }
+
+
+    private fun enablePushNotifications() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            registerPushToken()
+        }
+    }
+
+    private fun registerPushToken() {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+            FirebaseFirestore.getInstance().collection("users").document(uid)
+                .collection("devices").document(token)
+                .set(mapOf("token" to token, "platform" to "android", "updatedAt" to FieldValue.serverTimestamp()))
+        }
     }
 
     private fun check(parent: LinearLayout, label: String): CheckBox {
