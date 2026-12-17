@@ -23,3 +23,5 @@ jobs:
         run: npm install
       - name: Check backend syntax
         run: node --check backend/server.mjs
+      - name: Smoke test health and MCP endpoint
+        run: node backend/smoke-test.mjs
