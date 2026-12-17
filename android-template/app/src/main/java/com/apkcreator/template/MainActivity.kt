@@ -2,6 +2,8 @@ package com.apkcreator.template
 
 import android.Manifest
 import android.app.Activity
+import android.app.DownloadManager
+import android.os.Environment
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -10,6 +12,7 @@ import android.view.*
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.*
+import android.webkit.URLUtil
 import android.widget.*
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -56,7 +59,9 @@ class MainActivity : Activity() {
     askMany(perms.distinct()){ok->runOnUiThread{if(ok)req.grant(req.resources)else req.deny()}}
    }
   }
-  web.setDownloadListener{url,_,_,_,_->try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}catch(_:Exception){Toast.makeText(this,"Unable to open download",Toast.LENGTH_SHORT).show()}}
+  web.setDownloadListener{url,userAgent,contentDisposition,mimeType,_->
+   try{val request=DownloadManager.Request(Uri.parse(url)).setMimeType(mimeType).addRequestHeader("User-Agent",userAgent).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED).setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,URLUtil.guessFileName(url,contentDisposition,mimeType));(getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request);Toast.makeText(this,"Download started",Toast.LENGTH_SHORT).show()}catch(_:Exception){Toast.makeText(this,"Unable to download this file",Toast.LENGTH_SHORT).show()}
+  }
   val source=assets.open("source-url.txt").bufferedReader().use{it.readText().trim()}
   if(source.isNotEmpty()){startHost=Uri.parse(source).host;web.loadUrl(source)}else web.loadUrl("file:///android_asset/site/index.html")
   askSelectedAtLaunch()
