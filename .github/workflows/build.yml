@@ -1,11 +1,20 @@
 name: Build APK
+run-name: APK build / ${{ inputs.request_id || github.run_id }}
 on:
   workflow_dispatch:
     inputs:
       config:
-        description: Config file path
+        description: Config file path (used when config_json_base64 is empty)
         required: true
         default: build-config.json
+        type: string
+      config_json_base64:
+        description: Optional base64-encoded JSON build config supplied by the backend API
+        required: false
+        type: string
+      request_id:
+        description: Backend request ID used to correlate this build
+        required: false
         type: string
 permissions:
   contents: read
@@ -38,9 +47,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build debug APK
+      - name: Prepare build configuration
         env:
-          CONFIG_PATH: ${{ inputs.config }}
+          CONFIG_JSON_BASE64: ${{ inputs.config_json_base64 }}
+          CONFIG_PATH_INPUT: ${{ inputs.config }}
+        run: |
+          if [ -n "${CONFIG_JSON_BASE64:-}" ]; then
+            printf '%s' "$CONFIG_JSON_BASE64" | base64 --decode > .api-build-config.json
+            echo "CONFIG_PATH=.api-build-config.json" >> "$GITHUB_ENV"
+          else
+            echo "CONFIG_PATH=$CONFIG_PATH_INPUT" >> "$GITHUB_ENV"
+          fi
+      - name: Build debug APK
         run: node engine/dist/cli.js --config "$CONFIG_PATH" --output dist/apk-creator.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -48,3 +66,6 @@ jobs:
           path: dist/apk-creator.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Remove temporary API config
+        if: always()
+        run: rm -f .api-build-config.json
