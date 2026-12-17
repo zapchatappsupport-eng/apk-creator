@@ -30,6 +30,13 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
+import java.security.SecureRandom
+import android.util.Base64
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.app.AlertDialog
 import java.util.concurrent.Executors
 
 class DashboardActivity : AppCompatActivity() {
@@ -38,7 +45,6 @@ class DashboardActivity : AppCompatActivity() {
     private var sourceType = "url"
     private var appFileUri: Uri? = null
     private var logoUri: Uri? = null
-    private lateinit var apiUrl: EditText
     private lateinit var appName: EditText
     private lateinit var packageName: EditText
     private lateinit var versionName: EditText
@@ -165,33 +171,12 @@ class DashboardActivity : AppCompatActivity() {
             finish()
         }, LinearLayout.LayoutParams(-1, dp(46)))
 
-        val connection = section(root, "Backend connection", "Enter your deployed Render service URL once. Example: https://your-service.onrender.com")
-        apiUrl = addField(connection, "API base URL", "https://your-render-service.onrender.com", prefs.getString("api_url", "") ?: "")
-        connection.addView(button("Save backend URL") {
-            val value = apiUrl.text.toString().trim().trimEnd('/')
-            if (!value.startsWith("https://")) {
-                Toast.makeText(this, "Enter your HTTPS Render URL.", Toast.LENGTH_SHORT).show()
-            } else {
-                prefs.edit().putString("api_url", value).apply()
-                Toast.makeText(this, "Backend URL saved.", Toast.LENGTH_SHORT).show()
-            }
-        })
-        connection.addView(button("Test backend connection") {
-            val value = apiUrl.text.toString().trim().trimEnd('/')
-            if (!value.startsWith("https://")) {
-                Toast.makeText(this, "Enter your HTTPS Render URL first.", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(this, "Checking backend...", Toast.LENGTH_SHORT).show()
-                worker.execute {
-                    try {
-                        val health = getJson(value + "/health")
-                        runOnUiThread { Toast.makeText(this, if (health.optBoolean("ok")) "Backend connected." else "Backend did not confirm health.", Toast.LENGTH_LONG).show() }
-                    } catch (e: Exception) {
-                        runOnUiThread { Toast.makeText(this, "Connection failed: " + (e.message ?: "Check URL."), Toast.LENGTH_LONG).show() }
-                    }
-                }
-            }
-        })
+        val mcp = section(root, "AI / MCP connection", "Connect your own AI client to your APK Creator account.")
+        mcp.addView(text("Shared MCP URL", 12f, Color.rgb(183, 196, 216)))
+        mcp.addView(text("https://theapkcreator.vercel.app/mcp", 14f, Color.rgb(105, 155, 255)))
+        addGap(mcp, 8)
+        mcp.addView(button("Generate / Regenerate API Key", true) { generateMcpKey() }, LinearLayout.LayoutParams(-1, dp(48)))
+        mcp.addView(text("Your key is shown only once. Regenerating it disables the previous key.", 11f, Color.rgb(169, 181, 201)))
 
         val source = section(root, "1. Website source", "Choose how your website will be loaded into the APK.")
         val choices = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
@@ -291,12 +276,56 @@ class DashboardActivity : AppCompatActivity() {
         return name
     }
 
+    private fun generateMcpKey() {
+        val user = FirebaseAuth.getInstance().currentUser ?: return
+        AlertDialog.Builder(this)
+            .setTitle("Generate a new MCP API key?")
+            .setMessage("Your previous MCP key will stop working immediately.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Generate") { _, _ ->
+                worker.execute {
+                    try {
+                        val bytes = ByteArray(32)
+                        SecureRandom().nextBytes(bytes)
+                        val key = "apk_live_" + Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                        val hash = MessageDigest.getInstance("SHA-256")
+                            .digest(key.toByteArray(Charsets.UTF_8))
+                            .joinToString("") { "%02x".format(it) }
+                        FirebaseFirestore.getInstance().collection("users").document(user.uid)
+                            .collection("mcpKeys").document("current")
+                            .set(mapOf("keyHash" to hash, "createdAt" to FieldValue.serverTimestamp()))
+                            .addOnSuccessListener {
+                                runOnUiThread {
+                                    val input = EditText(this).apply {
+                                        setText(key)
+                                        isSingleLine = true
+                                        setTextIsSelectable(true)
+                                    }
+                                    AlertDialog.Builder(this)
+                                        .setTitle("Copy your MCP API key")
+                                        .setMessage("Save this key somewhere safe. It will not be shown again.")
+                                        .setView(input)
+                                        .setPositiveButton("Copy key") { _, _ ->
+                                            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("The APK Creator MCP API key", key))
+                                            Toast.makeText(this, "API key copied.", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .setNegativeButton("Close", null)
+                                        .show()
+                                }
+                            }
+                            .addOnFailureListener { error ->
+                                runOnUiThread { Toast.makeText(this, "Could not save API key: " + (error.localizedMessage ?: "Try again."), Toast.LENGTH_LONG).show() }
+                            }
+                    } catch (error: Exception) {
+                        runOnUiThread { Toast.makeText(this, "Could not generate API key.", Toast.LENGTH_LONG).show() }
+                    }
+                }
+            }.show()
+    }
+
     private fun submitBuild() {
-        val base = apiUrl.text.toString().trim().trimEnd('/')
-        if (!base.startsWith("https://")) {
-            statusText.text = "Backend URL missing. Save your Render service URL first."
-            return
-        }
+        val base = "https://theapkcreator.vercel.app"
         val name = appName.text.toString().trim()
         if (name.isBlank()) { statusText.text = "Enter an app name."; return }
         if (sourceType == "url" && websiteUrl.text.toString().trim().isBlank()) {
