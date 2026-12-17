@@ -49,7 +49,7 @@ async function extractZip(zipPath:string,dest:string){
     const isDir=name.endsWith("/");
     const target=path.resolve(dest,name);
     if(target!==dest&&!target.startsWith(dest+path.sep)){fail(new Error("ZIP-slip path rejected: "+entry.fileName));return;}
-    if(!isDir&&/(^|\\/)index\\.html$/i.test(name))index=true;
+    if(!isDir&&/(^|\/)index\.html$/i.test(name))index=true;
     if(entry.uncompressedSize>MAX_EXPANDED||total+entry.uncompressedSize>MAX_EXPANDED){fail(new Error("ZIP expanded size exceeds "+Math.round(MAX_EXPANDED/MiB)+" MiB."));return;}
     if(isDir){fs.mkdir(target,{recursive:true}).then(()=>zip.readEntry()).catch(fail);return;}
     zip.openReadStream(entry,(streamErr,stream)=>{
