@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 const port = 31987;
 const base = `http://127.0.0.1:${port}`;
 const child = spawn(process.execPath, ["backend/server.mjs"], {
-  env: { ...process.env, PORT: String(port), GITHUB_TOKEN: "", FIREBASE_SERVICE_ACCOUNT_JSON: "" },
+  env: { ...process.env, PORT: String(port), GITHUB_TOKEN: "", FIREBASE_SERVICE_ACCOUNT_JSON: "", MCP_PROXY_SECRET: "test-mcp-proxy-secret-0123456789abcdef" },
   stdio: "ignore"
 });
 try {
@@ -21,7 +21,7 @@ try {
 
   const initialize = await fetch(base + "/api/mcp", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", authorization: "Bearer test-mcp-proxy-secret-0123456789abcdef" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } })
   });
   const initialized = await initialize.json();
@@ -29,7 +29,7 @@ try {
 
   const toolsResponse = await fetch(base + "/api/mcp", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", authorization: "Bearer test-mcp-proxy-secret-0123456789abcdef" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })
   });
   const tools = await toolsResponse.json();
