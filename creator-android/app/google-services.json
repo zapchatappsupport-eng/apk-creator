@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "235984751439",
+    "project_id": "theapkcreator-5f892",
+    "storage_bucket": "theapkcreator-5f892.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:235984751439:android:ab096ac5123c9e90a9933a",
+        "android_client_info": {
+          "package_name": "com.theapkcreator.app"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyD9esEl0J866ReBvhsu_G7oP_YlHAk5EXg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
