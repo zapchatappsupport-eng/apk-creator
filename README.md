@@ -58,6 +58,8 @@ Defaults:
 - `MAX_LOGO_MB=5` — streamed PNG/JPG logo limit (5 MiB).
 - `MAX_UNZIPPED_MB=2048` — ZIP expanded-content limit (2 GiB).
 - `MAX_ZIP_FILES=20000` — ZIP entry limit.
+- `MAX_CONCURRENT_BUILDS=3` — maximum GitHub Actions builds dispatched at once (allowed range 1–20).
+- `MAX_REQUESTS_PER_MINUTE=10` — build requests allowed per client IP per minute.
 
 Optional:
 - `CORS_ORIGIN`: exact origin of the browser frontend, e.g. `https://your-frontend.example`. Leave empty for server-to-server calls and local curl testing. Do not use `*` with an authenticated API.
@@ -101,7 +103,7 @@ curl -X POST http://localhost:3000/api/build \
 
 The backend streams each incoming file to a temporary disk directory and enforces byte limits during the stream; it never buffers the whole upload in RAM. HTML and ZIP uploads default to 1 GiB (`MAX_UPLOAD_MB=1024`); the optional PNG/JPG logo defaults to 5 MiB (`MAX_LOGO_MB=5`). These limits can be changed with environment variables. ZIP uploads are checked for unsafe paths, symbolic links, excessive entry counts, and excessive declared expanded size before dispatch. The build engine then extracts entries one at a time to disk and enforces the expanded-size cap against actual decompressed bytes, protecting against ZIP bombs. Defaults are 2 GiB expanded and 20,000 entries.
 
-Uploads are streamed from disk to a temporary draft GitHub Release asset because workflow-dispatch inputs cannot carry large files. The workflow downloads the assets, uses them from its temporary workspace, and deletes the temporary upload release and local workspace files even if the build fails. The backend deletes its local temporary upload directory after the release upload finishes. A successful APK is published as a separate release asset.
+Uploads are streamed from disk to a temporary draft GitHub Release asset because workflow-dispatch inputs cannot carry large files. The workflow downloads the assets, uses them from its temporary workspace, and deletes the temporary upload release and local workspace files even if the build fails. The backend deletes its local temporary upload directory after the release upload finishes. A successful APK is published as a public GitHub Release asset tagged `apk-{requestId}`. Since this repository is public, its `browser_download_url` works without GitHub login and is returned by `GET /api/build/{requestId}` as `downloadUrl`. The workflow keeps the 50 newest `apk-` releases and deletes older ones.
 
 For JSON requests, `zip` and `html` sources must still be repository-relative paths committed to the selected branch. URL requests continue to use JSON and do not need an `appFile`; the remote website itself is not constrained by `MAX_UPLOAD_MB`.
 
@@ -113,7 +115,7 @@ Set `MAX_UPLOAD_MB` and `MAX_LOGO_MB` in the backend host's environment. Also ad
 
 - Never commit `.env`, GitHub tokens, API secrets, keystores, or signing passwords.
 - Never send `GITHUB_TOKEN` to a browser. Keep it only in the backend host's secret store.
-- The API requires a 32+ character API secret, checks it with a constant-time comparison, validates build configuration, streams uploads to disk with per-file limits, validates file signatures, rejects ZIP-slip paths and ZIP symlinks, limits ZIP expansion and entry count, limits requests to 10 per minute per IP, and caps the in-memory queue at 20 waiting requests (per server process). The API runs one queued build at a time.
+- The API requires a 32+ character API secret, checks it with a constant-time comparison, validates build configuration, streams uploads to disk with per-file limits, validates file signatures, rejects ZIP-slip paths and ZIP symlinks, limits ZIP expansion and entry count, limits requests per client IP per minute, and caps the in-memory queue at 100 waiting requests (per server process). It dispatches up to `MAX_CONCURRENT_BUILDS` builds at once (default 3); additional requests wait in the queue. The rate limiter, queue, and concurrency counter are per process and reset on restart; run a single backend instance unless you add shared coordination.
 - Deploy the API behind HTTPS. Configure a single exact `CORS_ORIGIN` if a browser frontend needs cross-origin access.
 - The in-memory rate limit is per process and resets on restart; production deployments with multiple instances should add shared rate limiting and durable job tracking.
 - GitHub release assets are temporary storage for uploaded files. The backend token needs Contents: Read and write; do not expose it to clients.
