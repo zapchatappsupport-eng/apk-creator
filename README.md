@@ -128,6 +128,17 @@ Uploads are streamed from disk to a temporary draft GitHub Release asset because
 
 For JSON requests, `zip` and `html` sources must still be repository-relative paths committed to the selected branch. URL requests continue to use JSON and do not need an `appFile`; the remote website itself is not constrained by `MAX_UPLOAD_MB`.
 
+
+### MCP endpoint
+
+The backend also exposes a JSON-RPC MCP endpoint at `POST /api/mcp`. It supports `initialize`, `tools/list`, and `tools/call` with these tools:
+
+- `create_apk_build` — submit a validated build config. URL sources and repository-relative committed HTML/ZIP sources work through this tool; local file uploads should use the normal multipart `POST /api/build` endpoint.
+- `get_build_status` — retrieve queue/build status and the GitHub Actions run URL by request ID.
+- `get_apk_download` — retrieve the public `app.apk` download URL after a successful build.
+
+The download tool returns the actual public APK asset URL rather than embedding a large APK binary in the JSON-RPC response. The same URL can be opened or downloaded by the MCP client.
+
 ### Configure limits for self-hosting
 
 Set `MAX_UPLOAD_MB` and `MAX_LOGO_MB` in the backend host's environment. Also add matching GitHub Actions **repository variables** named `MAX_UPLOAD_MB`, `MAX_LOGO_MB`, `MAX_UNZIPPED_MB`, and `MAX_ZIP_FILES` if you want the runner-side engine limits changed; the workflow defaults to 50, 5, 2048, and 20000 respectively. Keep the backend upload limits and workflow runner limits aligned.
