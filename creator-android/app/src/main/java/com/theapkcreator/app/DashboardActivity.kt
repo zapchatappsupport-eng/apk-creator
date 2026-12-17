@@ -47,8 +47,8 @@ class DashboardActivity : AppCompatActivity() {
     private lateinit var fileLabel: TextView
     private lateinit var logoLabel: TextView
     private lateinit var statusText: TextView
-    private lateinit var urlSourceBox: View
-    private lateinit var fileSourceBox: View
+    private lateinit var urlSourceBox: LinearLayout
+    private lateinit var fileSourceBox: LinearLayout
     private lateinit var permissionCamera: CheckBox
     private lateinit var permissionMic: CheckBox
     private lateinit var permissionLocation: CheckBox
@@ -184,12 +184,12 @@ class DashboardActivity : AppCompatActivity() {
         choices.addView(urlRadio); choices.addView(htmlRadio); choices.addView(zipRadio)
         source.addView(choices)
         urlSourceBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        websiteUrl = addField(urlSourceBox as LinearLayout, "Website URL", "https://example.com")
+        websiteUrl = addField(urlSourceBox, "Website URL", "https://example.com")
         source.addView(urlSourceBox)
         fileSourceBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         fileLabel = text("No file selected", 12f, Color.rgb(169, 181, 201))
         fileSourceBox.addView(fileLabel)
-        addGap(fileSourceBox as LinearLayout, 8)
+        addGap(fileSourceBox, 8)
         fileSourceBox.addView(button("Choose HTML / ZIP file") { appPicker.launch(arrayOf("*/*")) })
         source.addView(fileSourceBox)
         choices.setOnCheckedChangeListener { _, checked ->
