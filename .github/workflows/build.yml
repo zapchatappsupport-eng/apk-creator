@@ -107,8 +107,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release list --limit 100 --json tagName,createdAt \
-            --jq 'sort_by(.createdAt) | reverse | .[50:] | .[].tagName' |
+          gh api --paginate --slurp "repos/${{ github.repository }}/releases?per_page=100" |
+            jq -r 'add | [.[] | select(.tag_name | startswith("apk-"))] | sort_by(.created_at) | reverse | .[50:] | .[].tag_name' |
             while read -r tag; do
               [ -z "$tag" ] || gh release delete "$tag" --yes --cleanup-tag
             done
