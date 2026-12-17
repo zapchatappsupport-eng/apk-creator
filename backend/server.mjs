@@ -1,161 +1,33 @@
 import {createServer} from "node:http";
-import {randomUUID, timingSafeEqual} from "node:crypto";
+import {randomUUID,timingSafeEqual} from "node:crypto";
 import {z} from "zod";
+import AdmZip from "adm-zip";
 
-const PORT = Number(process.env.PORT || 3000);
-const API_SECRET = process.env.API_SECRET || "";
-const GITHUB_TOKEN = process.env.GITHUB_TOKEN || "";
-const GITHUB_REPOSITORY = process.env.GITHUB_REPOSITORY || "zapchatappsupport-eng/apk-creator";
-const GITHUB_WORKFLOW_FILE = process.env.GITHUB_WORKFLOW_FILE || "build.yml";
-const GITHUB_REF = process.env.GITHUB_REF || "main";
-const CORS_ORIGIN = process.env.CORS_ORIGIN || "";
-
-const configSchema = z.object({
-  source: z.object({type:z.enum(["zip","html","url"]),value:z.string().min(1).max(4096)}).strict(),
-  app: z.object({
-    name:z.string().min(1).max(50), logo:z.string().max(4096).default(""),
-    packageName:z.string().max(255).default(""),
-    versionName:z.string().regex(/^[0-9A-Za-z][0-9A-Za-z._+-]{0,31}$/).default("1.0.0"),
-    versionCode:z.number().int().min(1).max(2100000000).default(1),
-    minSdk:z.literal(23).default(23)
-  }).strict(),
-  splash:z.object({mode:z.enum(["off","default","custom"]).default("default"),image:z.string().max(4096).nullable().default(null)}).strict(),
-  bars:z.object({
-    mode:z.enum(["color","fullscreen","fullscreen-nav","match-app"]).default("color"),
-    top:z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#000000"),
-    bottom:z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#000000")
-  }).strict(),
-  notifications:z.object({enabled:z.boolean().default(false)}).strict(),
-  permissions:z.array(z.enum(["notifications","camera","microphone","location","storage"])).max(5).default([])
+const PORT=Number(process.env.PORT||3000), API_SECRET=process.env.API_SECRET||"", GITHUB_TOKEN=process.env.GITHUB_TOKEN||"";
+const REPO=process.env.GITHUB_REPOSITORY||"zapchatappsupport-eng/apk-creator", WORKFLOW=process.env.GITHUB_WORKFLOW_FILE||"build.yml", REF=process.env.GITHUB_REF||"main";
+const CORS_ORIGIN=process.env.CORS_ORIGIN||"", MAX_ZIP=20*1024*1024, MAX_BODY=28*1024*1024;
+const schema=z.object({
+ source:z.object({type:z.enum(["zip","html","url"]),value:z.string().min(1).max(4096)}).strict(),
+ app:z.object({name:z.string().min(1).max(50),logo:z.string().max(4096).default(""),packageName:z.string().max(255).default(""),versionName:z.string().regex(/^[0-9A-Za-z][0-9A-Za-z._+-]{0,31}$/).default("1.0.0"),versionCode:z.number().int().min(1).max(2100000000).default(1),minSdk:z.literal(23).default(23)}).strict(),
+ splash:z.object({mode:z.enum(["off","default","custom"]).default("default"),image:z.string().max(4096).nullable().default(null)}).strict(),
+ bars:z.object({mode:z.enum(["color","fullscreen","fullscreen-nav","match-app"]).default("color"),top:z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#000000"),bottom:z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#000000")}).strict(),
+ notifications:z.object({enabled:z.boolean().default(false)}).strict(),permissions:z.array(z.enum(["notifications","camera","microphone","location","storage"])).max(5).default([])
 }).strict();
-
-const rate = new Map();
-function send(res, status, data, extra={}) {
-  const body = JSON.stringify(data);
-  res.writeHead(status, {"content-type":"application/json; charset=utf-8","cache-control":"no-store",...extra});
-  res.end(body);
-}
-function safeEqual(a,b) {
-  const aa=Buffer.from(a); const bb=Buffer.from(b);
-  return aa.length===bb.length && timingSafeEqual(aa,bb);
-}
-function authorized(req) {
-  const header=req.headers.authorization || "";
-  return API_SECRET.length>=32 && header.startsWith("Bearer ") && safeEqual(header.slice(7),API_SECRET);
-}
-function allowedOrigin(req,res) {
-  const origin=req.headers.origin;
-  if (!origin) return true;
-  if (!CORS_ORIGIN || origin!==CORS_ORIGIN) return false;
-  res.setHeader("access-control-allow-origin",CORS_ORIGIN);
-  res.setHeader("vary","Origin");
-  res.setHeader("access-control-allow-headers","authorization, content-type");
-  res.setHeader("access-control-allow-methods","GET, POST, OPTIONS");
-  return true;
-}
-async function readJson(req, max=64*1024) {
-  const chunks=[]; let size=0;
-  for await (const chunk of req) {
-    size+=chunk.length;
-    if(size>max) throw Object.assign(new Error("Request body is too large."),{status:413});
-    chunks.push(chunk);
-  }
-  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
-  catch { throw Object.assign(new Error("Request body must be valid JSON."),{status:400}); }
-}
-function validateRepoPath(value,label) {
-  if (!value) return;
-  if (value.startsWith("/") || value.includes("\\") || value.split("/").some(p=>p===".." || p===".")) {
-    throw Object.assign(new Error(label+" must be a repository-relative path without traversal segments."),{status:400});
-  }
-}
-async function github(url, options={}) {
-  const response=await fetch(url,{
-    ...options,
-    headers:{
-      accept:"application/vnd.github+json",
-      authorization:"Bearer "+GITHUB_TOKEN,
-      "x-github-api-version":"2022-11-28",
-      ...(options.headers||{})
-    },
-    signal:AbortSignal.timeout(15000)
-  });
-  if(!response.ok) {
-    const detail=await response.text().catch(()=>"");
-    const error=new Error("GitHub API returned "+response.status+(detail ? ": "+detail.slice(0,300) : ""));
-    error.status=response.status===401||response.status===403?502:502;
-    throw error;
-  }
-  if(response.status===204) return null;
-  return response.json();
-}
-function rateLimit(req) {
-  const key=req.socket.remoteAddress || "unknown";
-  const now=Date.now(); const old=rate.get(key);
-  if(!old || now-old.start>60000) { rate.set(key,{start:now,count:1}); return true; }
-  old.count+=1; return old.count<=10;
-}
-async function getRun(requestId) {
-  const url="https://api.github.com/repos/"+GITHUB_REPOSITORY+"/actions/workflows/"+encodeURIComponent(GITHUB_WORKFLOW_FILE)+"/runs?event=workflow_dispatch&branch="+encodeURIComponent(GITHUB_REF)+"&per_page=100";
-  const data=await github(url);
-  const run=data.workflow_runs?.find(item=>item.display_title==="APK build / "+requestId);
-  if(!run) return {requestId,status:"queued",message:"Workflow dispatch accepted; GitHub Actions is creating the run."};
-  let artifactUrl=null;
-  if(run.status==="completed" && run.conclusion==="success") {
-    const artifacts=await github("https://api.github.com/repos/"+GITHUB_REPOSITORY+"/actions/runs/"+run.id+"/artifacts");
-    artifactUrl=artifacts.artifacts?.find(a=>a.name==="apk-creator-apk" && !a.expired)?.archive_download_url || null;
-  }
-  return {
-    requestId,runId:run.id,status:run.status,conclusion:run.conclusion || null,
-    url:run.html_url,artifactUrl
-  };
-}
-
-const server=createServer(async(req,res)=>{
-  try {
-    if(!allowedOrigin(req,res)) return send(res,403,{error:"Origin not allowed."});
-    if(req.method==="OPTIONS") { res.writeHead(204); return res.end(); }
-    const url=new URL(req.url || "/", "http://localhost");
-    if(req.method==="GET" && url.pathname==="/health") return send(res,200,{ok:true,service:"apk-creator-api"});
-    if(!authorized(req)) return send(res,401,{error:"Unauthorized."});
-    if(req.method==="POST" && url.pathname==="/api/build") {
-      if(!rateLimit(req)) return send(res,429,{error:"Too many build requests. Try again later."});
-      if(!GITHUB_TOKEN) return send(res,503,{error:"Backend is missing GITHUB_TOKEN."});
-      const body=await readJson(req);
-      const parsed=configSchema.safeParse(body?.config);
-      if(!parsed.success) return send(res,400,{error:"Invalid build config.",details:parsed.error.issues.map(i=>({path:i.path.join("."),message:i.message}))});
-      const config=parsed.data;
-      if(config.source.type==="url") {
-        try { const u=new URL(config.source.value); if(!["http:","https:"].includes(u.protocol)||u.username||u.password) throw new Error(); }
-        catch { return send(res,400,{error:"source.value must be a valid HTTP(S) URL without credentials."}); }
-      } else validateRepoPath(config.source.value,"source.value");
-      if(config.app.logo) validateRepoPath(config.app.logo,"app.logo");
-      if(config.splash.image) validateRepoPath(config.splash.image,"splash.image");
-      const json=JSON.stringify(config);
-      if(Buffer.byteLength(json)>30000) return send(res,413,{error:"Build config exceeds the 30 KB API limit."});
-      const requestId=randomUUID();
-      const encoded=Buffer.from(json,"utf8").toString("base64");
-      await github("https://api.github.com/repos/"+GITHUB_REPOSITORY+"/actions/workflows/"+encodeURIComponent(GITHUB_WORKFLOW_FILE)+"/dispatches",{
-        method:"POST",
-        headers:{"content-type":"application/json"},
-        body:JSON.stringify({ref:GITHUB_REF,inputs:{config:"build-config.json",config_json_base64:encoded,request_id:requestId}})
-      });
-      return send(res,202,{requestId,status:"queued",statusUrl:"/api/build/"+requestId,message:"Build request accepted."});
-    }
-    const match=req.method==="GET" && url.pathname.match(/^\/api\/build\/([0-9a-f-]{36})$/i);
-    if(match) {
-      if(!GITHUB_TOKEN) return send(res,503,{error:"Backend is missing GITHUB_TOKEN."});
-      const result=await getRun(match[1]);
-      return send(res,200,result);
-    }
-    return send(res,404,{error:"Not found."});
-  } catch(error) {
-    const status=Number(error?.status)||500;
-    const message=status>=500 ? "Backend request failed. Check server logs and GitHub token permissions." : error.message;
-    console.error("[api]",error);
-    return send(res,status,{error:message});
-  }
-});
-if(API_SECRET.length<32) console.warn("API_SECRET is missing or shorter than 32 characters; authenticated routes will reject requests.");
-if(!GITHUB_TOKEN) console.warn("GITHUB_TOKEN is not configured; build routes will be unavailable.");
-server.listen(PORT,"0.0.0.0",()=>console.log("APK Creator API listening on port "+PORT));
+const rates=new Map(), queue=[], jobs=new Map(); let active=false;
+function send(res,status,data,headers={}){res.writeHead(status,{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers});res.end(JSON.stringify(data));}
+function auth(req){const h=req.headers.authorization||"",a=Buffer.from(h.startsWith("Bearer ")?h.slice(7):""),b=Buffer.from(API_SECRET);return API_SECRET.length>=32&&a.length===b.length&&timingSafeEqual(a,b);}
+function cors(req,res){const o=req.headers.origin;if(!o)return true;if(!CORS_ORIGIN||o!==CORS_ORIGIN)return false;res.setHeader("access-control-allow-origin",CORS_ORIGIN);res.setHeader("vary","Origin");res.setHeader("access-control-allow-headers","authorization, content-type");res.setHeader("access-control-allow-methods","GET, POST, OPTIONS");return true;}
+function rate(req){const k=req.socket.remoteAddress||"unknown",n=Date.now(),v=rates.get(k);if(!v||n-v.t>60000){rates.set(k,{t:n,c:1});return true;}return ++v.c<=10;}
+async function gh(path,opts={}){const r=await fetch("https://api.github.com/repos/"+REPO+path,{...opts,headers:{accept:"application/vnd.github+json",authorization:"Bearer "+GITHUB_TOKEN,"x-github-api-version":"2022-11-28",...(opts.headers||{})},signal:AbortSignal.timeout(30000)});if(!r.ok){const d=await r.text();throw new Error("GitHub API "+r.status+": "+d.slice(0,400));}return r.status===204?null:r.json();}
+async function read(req,limit=MAX_BODY){const a=[];let n=0;for await(const c of req){n+=c.length;if(n>limit)throw Object.assign(new Error("Upload exceeds the request size limit."),{status:413});a.push(c);}return Buffer.concat(a);}
+function multipart(buf,ct){const m=/boundary=(?:"([^"]+)"|([^;]+))/i.exec(ct||"");if(!m)throw Object.assign(new Error("Expected multipart/form-data with a boundary."),{status:400});const b=Buffer.from("--"+(m[1]||m[2]));const fields={},files={};let p=0;while((p=buf.indexOf(b,p))!==-1){p+=b.length;if(buf.subarray(p,p+2).toString()==="--")break;if(buf.subarray(p,p+2).toString()==="\r\n")p+=2;const he=buf.indexOf("\r\n\r\n",p);if(he<0)break;const h=buf.subarray(p,he).toString("utf8"),nm=/name="([^"]+)"/i.exec(h)?.[1],fn=/filename="([^"]*)"/i.exec(h)?.[1];const start=he+4,end=buf.indexOf(Buffer.concat([Buffer.from("\r\n"),b]),start);if(end<0)break;const data=buf.subarray(start,end);if(nm){if(fn!==undefined){if(files[nm])throw Object.assign(new Error("Duplicate file field: "+nm),{status:400});files[nm]={name:fn,type:/content-type:\s*([^\r\n]+)/i.exec(h)?.[1]?.trim().toLowerCase()||"application/octet-stream",data:Buffer.from(data)};}else fields[nm]=data.toString("utf8");}p=end+2;}return {fields,files};}
+function imageKind(b){if(b.length>=8&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return "png";if(b.length>=3&&b[0]===255&&b[1]===216&&b[2]===255)return "jpg";return null;}
+function checkZip(b){let zip;try{zip=new AdmZip(b);}catch{throw Object.assign(new Error("Uploaded ZIP is invalid."),{status:400});}let index=false;for(const e of zip.getEntries()){const n=e.entryName.replace(/\\/g,"/");if(n.startsWith("/")||/^[A-Za-z]:/.test(n)||n.split("/").some(x=>x===".."||x==="."))throw Object.assign(new Error("ZIP contains an unsafe path."),{status:400});if(!e.isDirectory&&(/(^|\/)index\.html$/i).test(n))index=true;}if(!index)throw Object.assign(new Error("ZIP must contain index.html at its root or inside one top-level folder."),{status:400});}
+async function uploadToRelease(tag,files){const rel=await gh("/releases",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({tag_name:tag,name:"Temporary upload "+tag,draft:true,prerelease:true})});for(const file of files){const u="https://uploads.github.com/repos/"+REPO+"/releases/"+rel.id+"/assets?name="+encodeURIComponent(file.name);const r=await fetch(u,{method:"POST",headers:{authorization:"Bearer "+GITHUB_TOKEN,accept:"application/vnd.github+json","content-type":"application/octet-stream"},body:file.data,signal:AbortSignal.timeout(60000)});if(!r.ok)throw new Error("Upload asset failed: "+r.status+" "+(await r.text()).slice(0,300));}return rel;}
+async function findRun(id){const d=await gh("/actions/workflows/"+encodeURIComponent(WORKFLOW)+"/runs?event=workflow_dispatch&branch="+encodeURIComponent(REF)+"&per_page=100");return d.workflow_runs?.find(r=>r.display_title==="APK build / "+id)||null;}
+async function publicRelease(tag){try{return await gh("/releases/tags/"+encodeURIComponent(tag));}catch{return null;}}
+async function pump(){if(active||!queue.length)return;active=true;const job=queue.shift();job.state="dispatching";try{await gh("/actions/workflows/"+encodeURIComponent(WORKFLOW)+"/dispatches",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({ref:REF,inputs:{config:"build-config.json",config_json_base64:job.config64||"",request_id:job.id,upload_tag:job.uploadTag||""}})});job.state="running";}catch(e){job.state="failed";job.error="Could not dispatch build. Check backend logs and GitHub token permissions.";console.error(e);active=false;pump();return;}const poll=async()=>{try{const run=await findRun(job.id);if(run?.status==="completed"){job.state=run.conclusion==="success"?"completed":"failed";job.runUrl=run.html_url;job.conclusion=run.conclusion;const rel=job.state==="completed"?await publicRelease("apk-"+job.id):null;job.downloadUrl=rel?.assets?.find(a=>a.name==="app.apk")?.browser_download_url||null;active=false;pump();return;}}catch(e){console.error("queue poll",e);}setTimeout(poll,10000);};setTimeout(poll,10000);}
+async function handleBuild(req,res){if(!rate(req))return send(res,429,{error:"Rate limit exceeded: maximum 10 build requests per minute per IP."});if(!GITHUB_TOKEN)return send(res,503,{error:"Backend GITHUB_TOKEN is not configured."});const ct=req.headers["content-type"]||"";let config,uploaded=[];if(ct.toLowerCase().startsWith("multipart/form-data")){const {fields,files}=multipart(await read(req),MAX_BODY);try{config=JSON.parse(fields.config||"");}catch{return send(res,400,{error:"Multipart field 'config' must contain valid JSON."});}const appFile=files.appFile;if(!appFile)return send(res,400,{error:"Upload the app file in multipart field 'appFile'."});const logo=files.logo;if(config.source?.type==="html"){if(appFile.data.length>5*1024*1024)return send(res,413,{error:"HTML file maximum is 5 MB."});if(!/\.html?$/i.test(appFile.name)||(!appFile.type.includes("html")&&!appFile.type.startsWith("text/")))return send(res,400,{error:"App file must be an HTML file."});}else if(config.source?.type==="zip"){if(appFile.data.length>MAX_ZIP)return send(res,413,{error:"ZIP maximum is 20 MB."});if(!/\.zip$/i.test(appFile.name))return send(res,400,{error:"App file must be a ZIP."});checkZip(appFile.data);}else return send(res,400,{error:"Multipart uploads require source.type to be html or zip."});if(logo){if(logo.data.length>2*1024*1024)return send(res,413,{error:"Logo maximum is 2 MB."});const kind=imageKind(logo.data);if(!kind)return send(res,400,{error:"Logo must be a valid PNG or JPG image."});uploaded.push({name:"logo."+kind,data:logo.data});config.app=config.app||{};config.app.logo=".api-upload/logo."+kind;}const ext=config.source.type==="html"?"html":"zip";uploaded.unshift({name:"app."+ext,data:appFile.data});config.source.value=".api-upload/app."+ext;}else{const b=await read(req,64*1024);try{config=JSON.parse(b.toString("utf8")).config;}catch{return send(res,400,{error:"Expected JSON body: {config: ...}"});}}
+const parsed=schema.safeParse(config);if(!parsed.success)return send(res,400,{error:"Invalid build config.",details:parsed.error.issues.map(i=>({path:i.path.join("."),message:i.message}))});config=parsed.data;if(!uploaded.length&&config.source.type!=="url"){const safe=p=>p&&!p.startsWith("/")&&!p.includes("\\")&&!p.split("/").some(x=>x===".."||x===".");if(!safe(config.source.value))return send(res,400,{error:"source.value must be a safe repository-relative path."});}if(config.source.type==="url"){try{const u=new URL(config.source.value);if(!["http:","https:"].includes(u.protocol)||u.username||u.password)throw 0;}catch{return send(res,400,{error:"source.value must be a valid HTTP(S) URL without credentials."});}}const id=randomUUID();let uploadTag="";if(uploaded.length){uploadTag="upload-"+id;await uploadToRelease(uploadTag,uploaded);}const json=JSON.stringify(config);if(Buffer.byteLength(json)>30000)return send(res,413,{error:"Build config exceeds 30 KB."});const job={id,state:"queued",uploadTag,config64:Buffer.from(json).toString("base64"),createdAt:new Date().toISOString()};jobs.set(id,job);queue.push(job);pump();return send(res,202,{requestId:id,status:"queued",statusUrl:"/api/build/"+id,message:"Build request accepted and queued."});}
+const server=createServer(async(req,res)=>{try{if(!cors(req,res))return send(res,403,{error:"Origin not allowed."});if(req.method==="OPTIONS"){res.writeHead(204);return res.end();}const u=new URL(req.url||"/","http://localhost");if(req.method==="GET"&&u.pathname==="/health")return send(res,200,{ok:true,service:"apk-creator-api"});if(!auth(req))return send(res,401,{error:"Unauthorized."});if(req.method==="POST"&&u.pathname==="/api/build")return await handleBuild(req,res);const m=req.method==="GET"&&u.pathname.match(/^\/api\/build\/([0-9a-f-]{36})$/i);if(m){const id=m[1],j=jobs.get(id);if(j)return send(res,200,{requestId:id,status:j.state,conclusion:j.conclusion||null,runUrl:j.runUrl||null,downloadUrl:j.downloadUrl||null,error:j.error||null,queuePosition:j.state==="queued"?queue.indexOf(j)+1:0});const run=await findRun(id);if(!run)return send(res,404,{error:"Build request not found on this backend."});const rel=run.status==="completed"&&run.conclusion==="success"?await publicRelease("apk-"+id):null;return send(res,200,{requestId:id,status:run.status,conclusion:run.conclusion||null,runUrl:run.html_url,downloadUrl:rel?.assets?.find(a=>a.name==="app.apk")?.browser_download_url||null});}return send(res,404,{error:"Not found."});}catch(e){console.error("[api]",e);return send(res,e.status||500,{error:e.status?e.message:"Backend request failed. Check server logs and GitHub token permissions."});}});
+if(API_SECRET.length<32)console.warn("API_SECRET must be at least 32 characters.");if(!GITHUB_TOKEN)console.warn("GITHUB_TOKEN is missing.");server.listen(PORT,"0.0.0.0",()=>console.log("APK Creator API listening on "+PORT));
