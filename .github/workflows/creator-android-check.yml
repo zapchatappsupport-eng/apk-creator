@@ -32,6 +32,10 @@ jobs:
         working-directory: creator-android
         run: gradle --no-daemon :app:assembleDebug
 
+      - name: Show debug SHA fingerprints
+        working-directory: creator-android
+        run: gradle --no-daemon :app:signingReport
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
