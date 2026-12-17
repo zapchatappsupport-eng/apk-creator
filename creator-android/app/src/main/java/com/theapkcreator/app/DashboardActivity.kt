@@ -255,8 +255,8 @@ class DashboardActivity : AppCompatActivity() {
         FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             FirebaseFirestore.getInstance().collection("users").document(uid)
                 .collection("devices").document(token)
-                .addOnSuccessListener { prefs.edit().putString("fcm_token", token).apply() }
                 .set(mapOf("token" to token, "platform" to "android", "updatedAt" to FieldValue.serverTimestamp()))
+                .addOnSuccessListener { prefs.edit().putString("fcm_token", token).apply() }
         }
     }
 
