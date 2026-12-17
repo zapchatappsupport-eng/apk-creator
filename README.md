@@ -14,7 +14,7 @@ npm run build
 npm run build:apk
 ```
 
-Edit `build-config.json`. `source.type` is `zip`, `html`, or `url`. ZIP must contain `index.html` at its root or in one top-level directory. The engine streams ZIP extraction to disk, rejects unsafe paths and symbolic links, and enforces expanded-size and file-count limits. HTML and ZIP source files default to a 1 GiB maximum. URL sources load live in WebView; the remote website's content is not subject to the upload-file limit. Relative source/logo/splash paths are resolved from the config file directory.
+Edit `build-config.json`. `source.type` is `zip`, `html`, or `url`. ZIP must contain `index.html` at its root or in one top-level directory. The engine streams ZIP extraction to disk, rejects unsafe paths and symbolic links, and enforces expanded-size and file-count limits. HTML and ZIP source files default to a 50 MiB maximum. URL sources load live in WebView; the remote website's content is not subject to the upload-file limit. Relative source/logo/splash paths are resolved from the config file directory.
 
 App package name is generated if empty. minSdk is fixed at 23 (Android 6.0). Optional logo accepts PNG/JPEG (5 MiB default maximum) and is resized for launcher densities. Splash modes: off/default/custom. Bar modes: color/fullscreen/fullscreen-nav/match-app. Permissions are opt-in; supported: camera, microphone, location, storage, notifications. The Android manifest includes only selected optional permissions (plus INTERNET). Android scoped-storage rules vary by OS version.
 
@@ -24,7 +24,7 @@ Output: `dist/apk-creator.apk`; override with `--output path/app.apk`, config wi
 
 The engine reads these environment variables (values are MiB except file count):
 
-- `MAX_UPLOAD_MB=1024` — maximum HTML or ZIP file size.
+- `MAX_UPLOAD_MB=50` — maximum HTML or ZIP file size (50 MiB).
 - `MAX_LOGO_MB=5` — maximum PNG/JPG logo size.
 - `MAX_UNZIPPED_MB=2048` — maximum total expanded ZIP content.
 - `MAX_ZIP_FILES=20000` — maximum ZIP entries, including directories.
@@ -54,7 +54,7 @@ Defaults:
 - `GITHUB_REPOSITORY=zapchatappsupport-eng/apk-creator`
 - `GITHUB_WORKFLOW_FILE=build.yml`
 - `GITHUB_REF=main`
-- `MAX_UPLOAD_MB=1024` — streamed HTML/ZIP upload limit (1 GiB).
+- `MAX_UPLOAD_MB=50` — streamed HTML/ZIP upload limit (50 MiB).
 - `MAX_LOGO_MB=5` — streamed PNG/JPG logo limit (5 MiB).
 - `MAX_UNZIPPED_MB=2048` — ZIP expanded-content limit (2 GiB).
 - `MAX_ZIP_FILES=20000` — ZIP entry limit.
@@ -86,7 +86,7 @@ The server listens on `http://localhost:3000` by default. Open `GET /` for the s
    - `GITHUB_REPOSITORY=zapchatappsupport-eng/apk-creator`
    - `GITHUB_WORKFLOW_FILE=build.yml`
    - `GITHUB_REF=main`
-   - `MAX_UPLOAD_MB=1024`, `MAX_LOGO_MB=5`, `MAX_UNZIPPED_MB=2048`, `MAX_ZIP_FILES=20000`
+   - `MAX_UPLOAD_MB=50`, `MAX_LOGO_MB=5`, `MAX_UNZIPPED_MB=2048`, `MAX_ZIP_FILES=20000`
    - `MAX_CONCURRENT_BUILDS=3`, `MAX_REQUESTS_PER_MINUTE=10`, `MAX_BUILDS_PER_IP_PER_DAY=10`, `MAX_STATUS_REQUESTS_PER_MINUTE=120`
    - `CORS_ORIGIN=https://YOUR-VERCEL-DOMAIN.vercel.app` (replace with the exact origin; multiple origins can be comma-separated).
    - `API_SECRET` is optional until protected admin routes are enabled. If set, keep it only in Render's environment.
@@ -121,7 +121,7 @@ curl -X POST http://localhost:3000/api/build \
   -F 'logo=@my-logo.png'
 ```
 
-The backend streams each incoming file to a temporary disk directory and enforces byte limits during the stream; it never buffers the whole upload in RAM. HTML and ZIP uploads default to 1 GiB (`MAX_UPLOAD_MB=1024`); the optional PNG/JPG logo defaults to 5 MiB (`MAX_LOGO_MB=5`). These limits can be changed with environment variables. ZIP uploads are checked for unsafe paths, symbolic links, excessive entry counts, and excessive declared expanded size before dispatch. The build engine then extracts entries one at a time to disk and enforces the expanded-size cap against actual decompressed bytes, protecting against ZIP bombs. Defaults are 2 GiB expanded and 20,000 entries.
+The backend streams each incoming file to a temporary disk directory and enforces byte limits during the stream; it never buffers the whole upload in RAM. HTML and ZIP uploads default to 50 MiB (`MAX_UPLOAD_MB=50`); the optional PNG/JPG logo defaults to 5 MiB (`MAX_LOGO_MB=5`). These limits can be changed with environment variables. ZIP uploads are checked for unsafe paths, symbolic links, excessive entry counts, and excessive declared expanded size before dispatch. The build engine then extracts entries one at a time to disk and enforces the expanded-size cap against actual decompressed bytes, protecting against ZIP bombs. Defaults are 2 GiB expanded and 20,000 entries.
 
 Uploads are streamed from disk to a temporary draft GitHub Release asset because workflow-dispatch inputs cannot carry large files. The workflow downloads the assets, uses them from its temporary workspace, and deletes the temporary upload release and local workspace files even if the build fails. The backend deletes its local temporary upload directory after the release upload finishes. A successful APK is published as a public GitHub Release asset tagged `apk-{requestId}`. Since this repository is public, its `browser_download_url` works without GitHub login and is returned by `GET /api/build/{requestId}` as `downloadUrl`. The workflow keeps the 50 newest `apk-` releases and deletes older ones.
 
