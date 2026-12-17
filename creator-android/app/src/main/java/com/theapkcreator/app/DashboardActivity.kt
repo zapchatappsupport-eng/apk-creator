@@ -85,6 +85,7 @@ class DashboardActivity : AppCompatActivity() {
         }
         renderDashboard()
         enablePushNotifications()
+        loadCloudHistory()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -321,7 +322,8 @@ class DashboardActivity : AppCompatActivity() {
                     else postMultipart(base + "/api/build", config)
                 val requestId = accepted.getString("requestId")
                 val statusUrl = accepted.optString("statusUrl").ifBlank { "$base/api/build/$requestId" }
-                runOnUiThread { statusText.text = "Build queued • $requestId" }
+                saveHistory(name, requestId, "queued", "", config.toString())
+                runOnUiThread { statusText.text = "Build queued • $requestId"; refreshHistory() }
                 var finished = false
                 repeat(540) {
                     if (finished) return@repeat
@@ -332,7 +334,7 @@ class DashboardActivity : AppCompatActivity() {
                     runOnUiThread { statusText.text = if (queue > 0) "Build queued • position $queue" else "Build status: $status" }
                     if (status == "completed") {
                         val download = state.optString("downloadUrl")
-                        saveHistory(name, requestId, "completed", download)
+                        saveHistory(name, requestId, "completed", download, config.toString())
                         runOnUiThread {
                             statusText.text = if (download.isNotBlank()) "Build completed! Your APK is ready." else "Build completed, but the download link is not available yet."
                             if (download.isNotBlank()) {
@@ -346,7 +348,7 @@ class DashboardActivity : AppCompatActivity() {
                         finished = true
                     } else if (status == "failed") {
                         val message = state.optString("error").ifBlank { "Build failed. Open the GitHub Actions run to inspect the error." }
-                        saveHistory(name, requestId, "failed", "")
+                        saveHistory(name, requestId, "failed", "", config.toString())
                         runOnUiThread { statusText.text = message; refreshHistory() }
                         finished = true
                     }
@@ -413,12 +415,23 @@ class DashboardActivity : AppCompatActivity() {
         return readResponse(conn)
     }
 
-    private fun saveHistory(name: String, id: String, state: String, download: String) {
+    private fun saveHistory(name: String, id: String, state: String, download: String, configJson: String = "") {
         val list = try { JSONArray(prefs.getString("history", "[]")) } catch (_: Exception) { JSONArray() }
         val next = JSONArray().put(JSONObject().put("name", name).put("id", id).put("state", state)
             .put("download", download).put("time", System.currentTimeMillis()))
         for (i in 0 until minOf(list.length(), 19)) next.put(list.getJSONObject(i))
         prefs.edit().putString("history", next.toString()).apply()
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        if (uid != null) {
+            val record = hashMapOf<String, Any>(
+                "name" to name, "requestId" to id, "state" to state,
+                "downloadUrl" to download, "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (configJson.isNotBlank()) record["configJson"] = configJson
+            FirebaseFirestore.getInstance().collection("users").document(uid)
+                .collection("projects").document(id)
+                .set(record, com.google.firebase.firestore.SetOptions.merge())
+        }
     }
 
     private fun renderHistory(parent: LinearLayout) {
@@ -440,6 +453,31 @@ class DashboardActivity : AppCompatActivity() {
                 parent.addView(line, LinearLayout.LayoutParams(-1, dp(1)))
             }
         }
+    }
+
+
+    private fun loadCloudHistory() {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        FirebaseFirestore.getInstance().collection("users").document(uid)
+            .collection("projects").orderBy("updatedAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(20).get().addOnSuccessListener { snapshot ->
+                val parent = root.getChildAt(root.childCount - 2) as? LinearLayout ?: return@addOnSuccessListener
+                parent.removeAllViews()
+                parent.addView(text("Recent builds", 17f))
+                addGap(parent, 12)
+                if (snapshot.isEmpty) {
+                    renderHistory(parent)
+                } else {
+                    for (doc in snapshot.documents) {
+                        val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
+                        row.addView(text(doc.getString("name") ?: "Unnamed app", 14f))
+                        row.addView(text((doc.getString("state") ?: "saved").uppercase() + " • " + doc.id, 11f, Color.rgb(169, 181, 201)))
+                        val link = doc.getString("downloadUrl").orEmpty()
+                        if (link.isNotBlank()) row.addView(button("Download APK") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) })
+                        parent.addView(row)
+                    }
+                }
+            }
     }
 
     private fun refreshHistory() {
