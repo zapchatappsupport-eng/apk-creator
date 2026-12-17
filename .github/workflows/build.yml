@@ -72,7 +72,7 @@ jobs:
           fi
       - name: Build debug APK
         env:
-          MAX_UPLOAD_MB: ${{ vars.MAX_UPLOAD_MB || '1024' }}
+          MAX_UPLOAD_MB: ${{ vars.MAX_UPLOAD_MB || '50' }}
           MAX_LOGO_MB: ${{ vars.MAX_LOGO_MB || '5' }}
           MAX_UNZIPPED_MB: ${{ vars.MAX_UNZIPPED_MB || '2048' }}
           MAX_ZIP_FILES: ${{ vars.MAX_ZIP_FILES || '20000' }}
