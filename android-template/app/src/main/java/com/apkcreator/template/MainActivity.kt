@@ -19,6 +19,7 @@ class MainActivity : Activity() {
  private lateinit var root: FrameLayout
  private var splash: View? = null
  private var chooser: ValueCallback<Array<Uri>>? = null
+ private var startHost: String? = null
  private var permissionCallback: ((Boolean)->Unit)? = null
  private var permissionRequestCode=5001
  private val selected by lazy { BuildConfig.PERMISSIONS.split(",").filter{it.isNotBlank()}.toSet() }
@@ -31,7 +32,12 @@ class MainActivity : Activity() {
    override fun onPageFinished(v:WebView?,url:String?){super.onPageFinished(v,url);hideSplash();if(BuildConfig.BAR_MODE=="match-app")applyPageTheme()}
    override fun onReceivedError(v:WebView,r:WebResourceRequest,e:WebResourceError){if(r.isForMainFrame)offline()}
    override fun shouldOverrideUrlLoading(v:WebView,r:WebResourceRequest):Boolean{
-    val u=r.url;if(u.scheme in listOf("http","https","file","about"))return false
+    val u=r.url
+    if(u.scheme=="file"||u.scheme=="about")return false
+    if(u.scheme=="http"||u.scheme=="https"){
+     if(startHost!=null&&u.host==startHost)return false
+     return try{startActivity(Intent(Intent.ACTION_VIEW,u));true}catch(_:Exception){true}
+    }
     return try{startActivity(Intent(Intent.ACTION_VIEW,u));true}catch(_:Exception){true}
    }
   }
@@ -52,7 +58,7 @@ class MainActivity : Activity() {
   }
   web.setDownloadListener{url,_,_,_,_->try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}catch(_:Exception){Toast.makeText(this,"Unable to open download",Toast.LENGTH_SHORT).show()}}
   val source=assets.open("source-url.txt").bufferedReader().use{it.readText().trim()}
-  if(source.isNotEmpty())web.loadUrl(source)else web.loadUrl("file:///android_asset/site/index.html")
+  if(source.isNotEmpty()){startHost=Uri.parse(source).host;web.loadUrl(source)}else web.loadUrl("file:///android_asset/site/index.html")
   askSelectedAtLaunch()
  }
  private fun showSplash(){if(BuildConfig.SPLASH_MODE=="off")return
