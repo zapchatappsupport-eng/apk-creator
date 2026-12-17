@@ -98,7 +98,7 @@ function rateLimit(req) {
 async function getRun(requestId) {
   const url="https://api.github.com/repos/"+GITHUB_REPOSITORY+"/actions/workflows/"+encodeURIComponent(GITHUB_WORKFLOW_FILE)+"/runs?event=workflow_dispatch&branch="+encodeURIComponent(GITHUB_REF)+"&per_page=100";
   const data=await github(url);
-  const run=data.workflow_runs?.find(item=>item.name==="APK build / "+requestId);
+  const run=data.workflow_runs?.find(item=>item.display_title==="APK build / "+requestId);
   if(!run) return {requestId,status:"queued",message:"Workflow dispatch accepted; GitHub Actions is creating the run."};
   let artifactUrl=null;
   if(run.status==="completed" && run.conclusion==="success") {
