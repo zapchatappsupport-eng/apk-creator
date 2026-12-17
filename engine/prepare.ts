@@ -16,8 +16,8 @@ const MAX_FILES=Number(process.env.MAX_ZIP_FILES||20000);
 const iconSizes:Record<string,number>={mdpi:48,hdpi:72,xhdpi:96,xxhdpi:144,xxxhdpi:192};
 
 async function icons(c:BuildConfig,root:string){
- let input:Buffer;
- if(c.app.logo){const s=await fs.stat(c.app.logo);if(!s.isFile()||s.size>MAX_LOGO)throw Error("Logo exceeds "+Math.round(MAX_LOGO/MiB)+" MiB.");if(![".png",".jpg",".jpeg"].includes(path.extname(c.app.logo).toLowerCase()))throw Error("Logo must be PNG or JPEG.");input=await fs.readFile(c.app.logo);}
+ let input:Buffer|string;
+ if(c.app.logo){const s=await fs.stat(c.app.logo);if(!s.isFile()||s.size>MAX_LOGO)throw Error("Logo exceeds "+Math.round(MAX_LOGO/MiB)+" MiB.");if(![".png",".jpg",".jpeg"].includes(path.extname(c.app.logo).toLowerCase()))throw Error("Logo must be PNG or JPEG.");input=c.app.logo;}
  else input=Buffer.from('<svg width="512" height="512" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" rx="110" fill="#2563eb"/><path d="M140 140h232v58H198v58h145v58H198v58h174v58H140z" fill="white"/></svg>');
  const res=path.join(root,"app/src/main/res");
  for(const [d,n] of Object.entries(iconSizes)){const dir=path.join(res,"mipmap-"+d);await fs.mkdir(dir,{recursive:true});const b=await sharp(input).resize(n,n,{fit:"contain",background:{r:255,g:255,b:255,alpha:0}}).png().toBuffer();await fs.writeFile(path.join(dir,"ic_launcher.png"),b);await fs.writeFile(path.join(dir,"ic_launcher_round.png"),b);}
