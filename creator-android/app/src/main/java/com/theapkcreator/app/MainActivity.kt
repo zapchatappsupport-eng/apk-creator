@@ -21,17 +21,17 @@ class MainActivity : AppCompatActivity() {
 
     private val googleSignInLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode != Activity.RESULT_OK) {
-                status.text = "Google sign-in was cancelled."
-                return@registerForActivityResult
-            }
-
             val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
             try {
                 val account = task.getResult(com.google.android.gms.common.api.ApiException::class.java)
+                if (result.resultCode != Activity.RESULT_OK) {
+                    status.text = "Google sign-in returned an unexpected result. Please try again."
+                    return@registerForActivityResult
+                }
+
                 val idToken = account.idToken
                 if (idToken.isNullOrBlank()) {
-                    status.text = "Google sign-in configuration is incomplete. Update google-services.json with the Web OAuth client."
+                    status.text = "Google sign-in returned no ID token. Check the Web OAuth client configuration."
                     return@registerForActivityResult
                 }
 
@@ -41,11 +41,13 @@ class MainActivity : AppCompatActivity() {
                         if (signInTask.isSuccessful) {
                             showSignedInState()
                         } else {
-                            status.text = "Sign-in failed: ${signInTask.exception?.localizedMessage ?: "Please try again."}"
+                            status.text = "Firebase sign-in failed: ${signInTask.exception?.localizedMessage ?: "Please try again."}"
                         }
                     }
+            } catch (error: com.google.android.gms.common.api.ApiException) {
+                status.text = "Google error code: ${error.statusCode}. ${error.statusMessage ?: error.localizedMessage ?: "Please try again."}"
             } catch (error: Exception) {
-                status.text = "Google sign-in failed: ${error.localizedMessage ?: "Please try again."}"
+                status.text = "Google sign-in error: ${error.localizedMessage ?: "Please try again."}"
             }
         }
 
