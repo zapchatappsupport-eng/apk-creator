@@ -12,6 +12,20 @@
           "package_name": "com.theapkcreator.app"
         }
       },
+      "oauth_client": [
+        {
+          "client_id": "235984751439-j6bu55l10u1vag9q8kohv4vb05vip3iv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.theapkcreator.app",
+            "certificate_hash": "c5d4d6f0a9c9b04dfbe3d325773abfbff04fffc0"
+          }
+        },
+        {
+          "client_id": "235984751439-vlqdqqoaarsgais6amikub45d8ukn5gt.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyD9esEl0J866ReBvhsu_G7oP_YlHAk5EXg"
@@ -19,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "235984751439-vlqdqqoaarsgais6amikub45d8ukn5gt.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
