@@ -14,7 +14,7 @@ const MiB=1024*1024;
 const PORT=Number(process.env.PORT||3000), API_SECRET=process.env.API_SECRET||"", GITHUB_TOKEN=process.env.GITHUB_TOKEN||"";
 const REPO=process.env.GITHUB_REPOSITORY||"zapchatappsupport-eng/apk-creator", WORKFLOW=process.env.GITHUB_WORKFLOW_FILE||"build.yml", REF=process.env.GITHUB_REF||"main";
 const CORS_ORIGINS=(process.env.CORS_ORIGIN||"").split(",").map(x=>x.trim()).filter(Boolean);
-const MAX_UPLOAD_MB=Number(process.env.MAX_UPLOAD_MB||1024),MAX_LOGO_MB=Number(process.env.MAX_LOGO_MB||5);
+const MAX_UPLOAD_MB=Number(process.env.MAX_UPLOAD_MB||50),MAX_LOGO_MB=Number(process.env.MAX_LOGO_MB||5);
 const MAX_UNZIPPED_MB=Number(process.env.MAX_UNZIPPED_MB||2048),MAX_ZIP_FILES=Number(process.env.MAX_ZIP_FILES||20000);
 const MAX_CONCURRENT_BUILDS=Number(process.env.MAX_CONCURRENT_BUILDS||3),MAX_REQUESTS_PER_MINUTE=Number(process.env.MAX_REQUESTS_PER_MINUTE||10),MAX_BUILDS_PER_IP_PER_DAY=Number(process.env.MAX_BUILDS_PER_IP_PER_DAY||10),MAX_STATUS_REQUESTS_PER_MINUTE=Number(process.env.MAX_STATUS_REQUESTS_PER_MINUTE||120);
 const MAX_UPLOAD=MAX_UPLOAD_MB*MiB,MAX_LOGO=MAX_LOGO_MB*MiB,MAX_UNZIPPED=MAX_UNZIPPED_MB*MiB;
