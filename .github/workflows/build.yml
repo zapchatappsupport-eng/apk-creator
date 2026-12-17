@@ -1,6 +1,8 @@
 name: Build APK
 run-name: APK build / ${{ inputs.request_id || github.run_id }}
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       config:
@@ -62,7 +64,7 @@ jobs:
       - name: Prepare build configuration
         env:
           CONFIG_JSON_BASE64: ${{ inputs.config_json_base64 }}
-          CONFIG_PATH_INPUT: ${{ inputs.config }}
+          CONFIG_PATH_INPUT: ${{ inputs.config || 'build-config.json' }}
         run: |
           if [ -n "${CONFIG_JSON_BASE64:-}" ]; then
             printf '%s' "$CONFIG_JSON_BASE64" | base64 --decode > .api-build-config.json
