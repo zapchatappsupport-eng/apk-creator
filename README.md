@@ -129,6 +129,18 @@ Uploads are streamed from disk to a temporary draft GitHub Release asset because
 For JSON requests, `zip` and `html` sources must still be repository-relative paths committed to the selected branch. URL requests continue to use JSON and do not need an `appFile`; the remote website itself is not constrained by `MAX_UPLOAD_MB`.
 
 
+### Vercel MCP connector and per-user keys
+
+The Vercel project exposes the shared connector URL at `https://theapkcreator.vercel.app/mcp` and rewrites it to the `api/mcp.js` function. A signed-in Android user can generate a unique key in the account dashboard. The app stores only the SHA-256 hash in that user's `users/{uid}/mcpKeys/current` Firestore document; the raw key is shown once. Regenerating the key replaces the previous hash.
+
+Required Vercel Production environment variables:
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: one-line Firebase Admin service-account JSON for the same Firebase project. Keep it in Vercel's encrypted environment variables only.
+- `APK_CREATOR_BACKEND_URL`: the HTTPS base URL of the deployed Node backend (the Render Web Service URL). The Android app fetches this setting automatically from `/api/config`; users do not enter a backend URL.
+
+Publish `firebase/firestore.rules` to the Firebase project so each signed-in user can manage only their own MCP key document. The MCP function checks the presented Bearer key against the stored hash and verifies ownership of build IDs before allowing status/download lookups. MCP clients must send `Authorization: Bearer <user-api-key>` (or `X-API-Key`). Opening `/mcp` in a browser shows the key verification page; verifying there does not automatically configure the external MCP client, which must also be given the same key through its authentication settings.
+
+The Vercel MCP function proxies tool calls to the Node backend. The backend must be deployed and reachable before build tools can run. Do not expose the Firebase service account or GitHub token in the Android app or browser.
+
 ### MCP endpoint
 
 The backend also exposes a JSON-RPC MCP endpoint at `POST /api/mcp`. It supports `initialize`, `tools/list`, and `tools/call` with these tools:
