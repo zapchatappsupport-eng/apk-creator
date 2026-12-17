@@ -72,9 +72,11 @@ module.exports = async function handler(req, res) {
     }
     const backend = (process.env.APK_CREATOR_BACKEND_URL || "").replace(/\/$/, "");
     if (!backend) return send(res, 503, { jsonrpc: "2.0", id: message.id ?? null, error: { code: -32000, message: "APK_CREATOR_BACKEND_URL is not configured." } });
+    const proxySecret = process.env.MCP_PROXY_SECRET || "";
+    if (proxySecret.length < 32) return send(res, 503, { jsonrpc: "2.0", id: message.id ?? null, error: { code: -32000, message: "MCP_PROXY_SECRET is not configured." } });
     const upstream = await fetch(backend + "/api/mcp", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", authorization: "Bearer " + proxySecret },
       body: JSON.stringify(message),
       signal: AbortSignal.timeout(60000)
     });
