@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "235984751439-kr3r8b87ugbh0hqg04v03dtqdpkivir3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.theapkcreator.app",
+            "certificate_hash": "d4b7007e50e32b474aeb5e02c416d530389dca93"
+          }
+        },
+        {
           "client_id": "235984751439-l5sue5hajjtr6fji50udve039hpejl87.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
