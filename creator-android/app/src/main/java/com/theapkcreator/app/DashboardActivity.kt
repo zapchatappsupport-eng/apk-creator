@@ -58,7 +58,11 @@ class DashboardActivity : AppCompatActivity() {
     private lateinit var splashOff: RadioButton
     private lateinit var root: LinearLayout
 
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->\n        if (granted) registerPushToken()\n    }\n\n    private val appPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) registerPushToken()
+    }
+
+    private val appPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             appFileUri = uri
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -80,6 +84,7 @@ class DashboardActivity : AppCompatActivity() {
             return
         }
         renderDashboard()
+        enablePushNotifications()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
