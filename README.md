@@ -46,7 +46,8 @@ The API accepts build configuration JSON or multipart file uploads, dispatches t
 - Set the variables in `.env` (copy from `.env.example`). `.env` is ignored by Git.
 
 Required:
-- `GITHUB_TOKEN`: fine-grained token described above. Required by the backend to dispatch GitHub Actions and manage upload/APK releases.
+- `GITHUB_TOKEN`: fine-grained token described above.
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: optional Firebase service-account JSON (one-line JSON) for automatic APK build-complete / build-failed push notifications. Create a service account for the same Firebase project used by the Android app and keep this value only in Render secrets; never commit it or put it in the app. Required by the backend to dispatch GitHub Actions and manage upload/APK releases.
 - `API_SECRET`: optional for public builds; keep a random 32+ character value only for protected `/api/admin/*` routes when admin management endpoints are enabled. Never put it in browser code.
 
 Defaults:
@@ -142,7 +143,7 @@ Set `MAX_UPLOAD_MB` and `MAX_LOGO_MB` in the backend host's environment. Also ad
 
 ## Signing / notifications
 
-Phase 1 builds debug APKs. Release signing is not enabled yet; when added, keystore material and passwords belong in GitHub Secrets only, never in Git. FCM is not configured in Phase 1: `ApkCreator.notify()` reports unsupported and `getFcmToken()` returns null rather than pretending push works.
+Phase 1 builds debug APKs. Release signing is not enabled yet; when added, keystore material and passwords belong in GitHub Secrets only, never in Git. The Creator Android app registers an FCM device token after Google sign-in and can display incoming push messages. For automatic build-complete / build-failed notifications, configure `FIREBASE_SERVICE_ACCOUNT_JSON` in the Render backend environment; the app sends its current FCM token with each build request. Firestore device-token sync uses `firebase/firestore.rules`; publish those rules in the Firebase Console if you want device tokens mirrored to Firestore. If the service-account variable is absent, builds still work but automatic push delivery is disabled. The generated WebView apps do not yet have their own FCM integration: `ApkCreator.notify()` reports unsupported and `getFcmToken()` returns null.
 
 ## Android capabilities
 
