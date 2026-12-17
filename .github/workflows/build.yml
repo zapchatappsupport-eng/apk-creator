@@ -36,7 +36,9 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Build debug APK
-        run: node engine/dist/cli.js --config "${{ inputs.config }}" --output dist/apk-creator.apk
+        env:
+          CONFIG_PATH: ${{ inputs.config }}
+        run: node engine/dist/cli.js --config "$CONFIG_PATH" --output dist/apk-creator.apk
       - uses: actions/upload-artifact@v4
         with:
           name: apk-creator-apk
