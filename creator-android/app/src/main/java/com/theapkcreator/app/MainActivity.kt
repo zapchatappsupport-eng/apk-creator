@@ -125,7 +125,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSignedInState() {
-        val user = auth.currentUser
-        status.text = "Signed in as ${user?.displayName ?: user?.email ?: "Google user"}"
+        if (auth.currentUser == null) return
+        startActivity(Intent(this, DashboardActivity::class.java))
+        finish()
     }
 }
