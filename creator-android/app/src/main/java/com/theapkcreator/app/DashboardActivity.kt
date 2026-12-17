@@ -255,6 +255,7 @@ class DashboardActivity : AppCompatActivity() {
         FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             FirebaseFirestore.getInstance().collection("users").document(uid)
                 .collection("devices").document(token)
+                .addOnSuccessListener { prefs.edit().putString("fcm_token", token).apply() }
                 .set(mapOf("token" to token, "platform" to "android", "updatedAt" to FieldValue.serverTimestamp()))
         }
     }
@@ -361,6 +362,7 @@ class DashboardActivity : AppCompatActivity() {
         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"; connectTimeout = 20000; readTimeout = 60000; doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            prefs.getString("fcm_token", "")?.takeIf { it.isNotBlank() }?.let { setRequestProperty("X-FCM-Token", it) }
         }
         conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         return readResponse(conn)
@@ -372,6 +374,7 @@ class DashboardActivity : AppCompatActivity() {
             requestMethod = "POST"; connectTimeout = 30000; readTimeout = 60 * 60 * 1000
             doOutput = true; setChunkedStreamingMode(64 * 1024)
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            prefs.getString("fcm_token", "")?.takeIf { it.isNotBlank() }?.let { setRequestProperty("X-FCM-Token", it) }
         }
         conn.outputStream.use { out ->
             fun partHeader(value: String) { out.write(value.toByteArray(Charsets.UTF_8)) }
