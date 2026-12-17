@@ -52,12 +52,16 @@ jobs:
             exit 1
           fi
           chmod 600 "$KEYSTORE_PATH"
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::Keystore file or ANDROID_KEYSTORE_PASSWORD is invalid. Recheck ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD."
+            exit 1
+          fi
           if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::Keystore check failed: verify the Base64 keystore, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS."
+            echo "::error::ANDROID_KEY_ALIAS does not exist in this keystore. Use the alias belonging to the uploaded keystore."
             exit 1
           fi
           if ! keytool -certreq -alias "$ANDROID_KEY_ALIAS" -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" -file "$RUNNER_TEMP/signing-check.csr" -dname "CN=APK Creator Signing Check" >/dev/null 2>&1; then
-            echo "::error::Private-key check failed: ANDROID_KEY_PASSWORD does not unlock the selected key."
+            echo "::error::ANDROID_KEY_PASSWORD does not unlock the selected private key."
             exit 1
           fi
           echo "Keystore and key credentials validated."
