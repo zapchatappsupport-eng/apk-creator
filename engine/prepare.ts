@@ -9,7 +9,7 @@ import type {BuildConfig} from "./config.js";
 import {packageFor} from "./config.js";
 
 const MiB=1024*1024;
-const MAX_UPLOAD=Number(process.env.MAX_UPLOAD_MB||1024)*MiB;
+const MAX_UPLOAD=Number(process.env.MAX_UPLOAD_MB||50)*MiB;
 const MAX_LOGO=Number(process.env.MAX_LOGO_MB||5)*MiB;
 const MAX_EXPANDED=Number(process.env.MAX_UNZIPPED_MB||2048)*MiB;
 const MAX_FILES=Number(process.env.MAX_ZIP_FILES||20000);
