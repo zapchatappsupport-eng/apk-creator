@@ -65,7 +65,7 @@ async function readJson(req, max=64*1024) {
 }
 function validateRepoPath(value,label) {
   if (!value) return;
-  if (value.startsWith("/") || value.includes("\\\\") || value.split("/").some(p=>p===".." || p===".")) {
+  if (value.startsWith("/") || value.includes("\\") || value.split("/").some(p=>p===".." || p===".")) {
     throw Object.assign(new Error(label+" must be a repository-relative path without traversal segments."),{status:400});
   }
 }
