@@ -108,15 +108,15 @@ class DashboardActivity : AppCompatActivity() {
         setTextColor(Color.WHITE)
         setHintTextColor(Color.rgb(145, 155, 175))
         setPadding(dp(14), dp(10), dp(14), dp(10))
-        setBackgroundColor(Color.rgb(35, 46, 65))
+        setBackgroundColor(Color.rgb(13, 13, 13))
     }
     private fun button(label: String, primary: Boolean = false, action: () -> Unit): Button =
         Button(this).apply {
             text = label
             isAllCaps = false
             textSize = 14f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(if (primary) Color.rgb(37, 99, 235) else Color.rgb(48, 61, 82))
+            setTextColor(if (primary) Color.BLACK else Color.WHITE)
+            setBackgroundColor(if (primary) Color.WHITE else Color.rgb(28, 28, 28))
             setOnClickListener { action() }
         }
     private fun addGap(parent: LinearLayout, height: Int = 10) {
@@ -126,19 +126,19 @@ class DashboardActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(15), dp(16), dp(15))
-            setBackgroundColor(Color.rgb(25, 36, 54))
+            setBackgroundColor(Color.rgb(13, 13, 13))
         }
         card.addView(text(title, 17f))
         if (!subtitle.isNullOrBlank()) {
             addGap(card, 4)
-            card.addView(text(subtitle, 12f, Color.rgb(166, 179, 201)))
+            card.addView(text(subtitle, 12f, Color.rgb(138, 138, 138)))
         }
         addGap(card, 12)
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         return card
     }
     private fun addField(parent: LinearLayout, label: String, hint: String, value: String = ""): EditText {
-        parent.addView(text(label, 12f, Color.rgb(183, 196, 216)))
+        parent.addView(text(label, 12f, Color.rgb(160, 160, 160)))
         addGap(parent, 4)
         val edit = field(hint, value)
         parent.addView(edit, LinearLayout.LayoutParams(-1, dp(48)))
@@ -147,9 +147,9 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun renderDashboard() {
-        window.statusBarColor = Color.rgb(13, 21, 35)
-        window.navigationBarColor = Color.rgb(13, 21, 35)
-        val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(13, 21, 35)) }
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+        val scroll = ScrollView(this).apply { setBackgroundColor(Color.BLACK) }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(18), dp(16), dp(28))
@@ -162,13 +162,13 @@ class DashboardActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        heading.addView(text("THE APK CREATOR", 12f, Color.rgb(105, 155, 255)))
+        heading.addView(text("THE APK CREATOR", 12f, Color.rgb(190, 190, 190)))
         heading.addView(text("Build your Android app", 23f))
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(button("☰") { showProfileMenu() }, LinearLayout.LayoutParams(dp(58), dp(48)))
         root.addView(header)
         addGap(root, 8)
-        root.addView(text("Create an APK from your website, HTML file or ZIP.", 13f, Color.rgb(169, 181, 201)))
+        root.addView(text("Create an APK from your website, HTML file or ZIP.", 13f, Color.rgb(138, 138, 138)))
         addGap(root, 18)
 
         val source = section(root, "1. Website source", "Choose how your website will be loaded into the APK.")
@@ -182,7 +182,7 @@ class DashboardActivity : AppCompatActivity() {
         websiteUrl = addField(urlSourceBox, "Website URL", "https://example.com")
         source.addView(urlSourceBox)
         fileSourceBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        fileLabel = text("No file selected", 12f, Color.rgb(169, 181, 201))
+        fileLabel = text("No file selected", 12f, Color.rgb(138, 138, 138))
         fileSourceBox.addView(fileLabel)
         addGap(fileSourceBox, 8)
         fileSourceBox.addView(button("Choose HTML / ZIP file") { appPicker.launch(arrayOf("*/*")) })
@@ -206,7 +206,7 @@ class DashboardActivity : AppCompatActivity() {
         versionCode = addField(app, "Version code", "1", "1")
         app.addView(button("Choose app logo (PNG/JPG)") { logoPicker.launch(arrayOf("image/png", "image/jpeg")) })
         addGap(app, 5)
-        logoLabel = text("No logo selected (optional)", 12f, Color.rgb(169, 181, 201))
+        logoLabel = text("No logo selected (optional)", 12f, Color.rgb(138, 138, 138))
         app.addView(logoLabel)
 
         val customize = section(root, "3. Appearance", "Basic app launch and system bar settings.")
@@ -215,7 +215,7 @@ class DashboardActivity : AppCompatActivity() {
         splashOff = RadioButton(this).apply { text = "No splash"; setTextColor(Color.WHITE) }
         splashGroup.addView(splashDefault); splashGroup.addView(splashOff)
         customize.addView(splashGroup)
-        customize.addView(text("Status bar and navigation bar use a clean dark theme in this version.", 12f, Color.rgb(169, 181, 201)))
+        customize.addView(text("Status bar and navigation bar use a clean dark theme in this version.", 12f, Color.rgb(138, 138, 138)))
 
         val perms = section(root, "4. App permissions", "Only selected permissions are added to the generated app.")
         permissionCamera = check(perms, "Camera")
@@ -225,14 +225,14 @@ class DashboardActivity : AppCompatActivity() {
         permissionNotifications = check(perms, "Notifications (generated app support is limited)")
 
         val build = section(root, "5. Build APK", "Your build server is connected automatically.")
-        statusText = text("Ready to create your APK.", 13f, Color.rgb(177, 193, 216))
+        statusText = text("Ready to create your APK.", 13f, Color.rgb(190, 190, 190))
         build.addView(statusText)
         addGap(build, 12)
         build.addView(button("Create APK", true) { submitBuild() }, LinearLayout.LayoutParams(-1, dp(52)))
 
         val history = section(root, "Recent builds", "Builds saved to your account and this device.")
         renderHistory(history)
-        root.addView(text("The APK Creator • Free to use", 11f, Color.rgb(123, 138, 160)).apply { gravity = Gravity.CENTER })
+        root.addView(text("The APK Creator • Free to use", 11f, Color.rgb(120, 120, 120)).apply { gravity = Gravity.CENTER })
     }
 
     private fun showProfileMenu() {
@@ -243,13 +243,13 @@ class DashboardActivity : AppCompatActivity() {
         }
         profile.addView(text(user?.displayName ?: "Your account", 18f))
         addGap(profile, 3)
-        profile.addView(text(user?.email ?: "Google account", 13f, Color.rgb(169, 181, 201)))
+        profile.addView(text(user?.email ?: "Google account", 13f, Color.rgb(138, 138, 138)))
         addGap(profile, 18)
-        profile.addView(text("MCP CONNECTION", 11f, Color.rgb(105, 155, 255)))
+        profile.addView(text("MCP CONNECTION", 11f, Color.rgb(190, 190, 190)))
         addGap(profile, 5)
         profile.addView(text("https://theapkcreator.vercel.app/mcp", 13f, Color.WHITE))
         addGap(profile, 10)
-        profile.addView(text("Generate an API key to connect your own AI client. The key is shown only once. Regenerating it disables the previous key.", 12f, Color.rgb(169, 181, 201)))
+        profile.addView(text("Generate an API key to connect your own AI client. The key is shown only once. Regenerating it disables the previous key.", 12f, Color.rgb(138, 138, 138)))
         addGap(profile, 10)
         profile.addView(button("Generate / Regenerate API Key", true) { generateMcpKey() },
             LinearLayout.LayoutParams(-1, dp(48)))
@@ -557,19 +557,19 @@ class DashboardActivity : AppCompatActivity() {
     private fun renderHistory(parent: LinearLayout) {
         val list = try { JSONArray(prefs.getString("history", "[]")) } catch (_: Exception) { JSONArray() }
         if (list.length() == 0) {
-            parent.addView(text("No builds yet. Your recent builds will appear here.", 12f, Color.rgb(169, 181, 201)))
+            parent.addView(text("No builds yet. Your recent builds will appear here.", 12f, Color.rgb(138, 138, 138)))
             return
         }
         for (i in 0 until list.length()) {
             val item = list.optJSONObject(i) ?: continue
             val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
             row.addView(text(item.optString("name"), 14f))
-            row.addView(text(item.optString("state").uppercase() + " • " + item.optString("id"), 11f, Color.rgb(169, 181, 201)))
+            row.addView(text(item.optString("state").uppercase() + " • " + item.optString("id"), 11f, Color.rgb(138, 138, 138)))
             val link = item.optString("download")
             if (link.isNotBlank()) row.addView(button("Download APK") { downloadApk(link, "app") })
             parent.addView(row)
             if (i < list.length() - 1) {
-                val line = View(this).apply { setBackgroundColor(Color.rgb(48, 61, 82)) }
+                val line = View(this).apply { setBackgroundColor(Color.rgb(28, 28, 28)) }
                 parent.addView(line, LinearLayout.LayoutParams(-1, dp(1)))
             }
         }
@@ -591,7 +591,7 @@ class DashboardActivity : AppCompatActivity() {
                     for (doc in snapshot.documents) {
                         val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
                         row.addView(text(doc.getString("name") ?: "Unnamed app", 14f))
-                        row.addView(text((doc.getString("state") ?: "saved").uppercase() + " • " + doc.id, 11f, Color.rgb(169, 181, 201)))
+                        row.addView(text((doc.getString("state") ?: "saved").uppercase() + " • " + doc.id, 11f, Color.rgb(138, 138, 138)))
                         val link = doc.getString("downloadUrl").orEmpty()
                         if (link.isNotBlank()) row.addView(button("Download APK") { downloadApk(link, "app") })
                         parent.addView(row)
