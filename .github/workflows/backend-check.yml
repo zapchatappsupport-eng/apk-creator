@@ -21,6 +21,8 @@ jobs:
           node-version: "20"
       - name: Install dependencies
         run: npm install
+      - name: Typecheck APK engine
+        run: npm run typecheck
       - name: Check backend syntax
         run: node --check backend/server.mjs
       - name: Smoke test health and MCP endpoint
