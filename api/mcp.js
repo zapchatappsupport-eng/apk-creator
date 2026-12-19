@@ -26,10 +26,10 @@ async function authenticate(req) {
   const header = req.headers.authorization || "";
   const key = header.startsWith("Bearer ") ? header.slice(7) : (req.headers["x-api-key"] || "");
   if (typeof key !== "string" || !key.startsWith("apk_live_") || key.length < 40) return null;
-  const snap = await firestore().collectionGroup("mcpKeys").where("keyHash", "==", hashKey(key)).limit(1).get();
-  if (snap.empty) return null;
-  const ref = snap.docs[0].ref;
-  return { uid: ref.parent.parent.id, keyRef: ref };
+  const keyHash = hashKey(key);
+  const snap = await firestore().collection("mcpApiKeys").doc(keyHash).get();
+  if (!snap.exists || !snap.data()?.uid) return null;
+  return { uid: snap.data().uid };
 }
 const CONNECT_PAGE = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect The APK Creator</title><style>
 *{box-sizing:border-box}body{margin:0;background:#0d1523;color:#f4f7fb;font:16px system-ui;display:grid;min-height:100vh;place-items:center;padding:20px}.card{width:min(100%,440px);background:#192436;border:1px solid #34445d;border-radius:20px;padding:26px}h1{font-size:24px;margin:0 0 8px}p{color:#b3c1d5;line-height:1.5}input{width:100%;padding:14px;border-radius:10px;border:1px solid #52627a;background:#0d1523;color:white;font-size:15px;margin:12px 0}button{width:100%;padding:14px;border:0;border-radius:10px;background:#2563eb;color:white;font-weight:700;font-size:15px}#result{margin-top:14px;white-space:pre-wrap;font-size:14px;color:#a8d5ff}
