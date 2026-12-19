@@ -2,7 +2,7 @@ const Busboy=require("busboy");
 const crypto=require("crypto");
 const OWNER="zapchatappsupport-eng",REPO="apk-creator";
 const API="https://api.github.com";
-const MAX_FILE=4*1024*1024,MAX_LOGO=1024*1024;
+const MAX_FILE=3*1024*1024,MAX_LOGO=512*1024;
 const rates=global.__apkCreatorRates||(global.__apkCreatorRates=new Map());
 function send(res,status,data){res.statusCode=status;res.setHeader("content-type","application/json; charset=utf-8");res.setHeader("cache-control","no-store");res.end(JSON.stringify(data));}
 async function gh(path,token,options={}){
@@ -18,7 +18,7 @@ function parseForm(req){
   bb.on("field",(n,v)=>{fields[n]=v;});
   bb.on("file",(name,stream,info)=>{
    const max=name==="logo"?MAX_LOGO:MAX_FILE;const chunks=[];let size=0;
-   stream.on("data",chunk=>{size+=chunk.length;if(size<=max)chunks.push(chunk);});
+   stream.on("data",chunk=>{size+=chunk.length;if(size<=max)chunks.push(chunk);else failure=new Error(name==="logo"?"Icon must be 512 KB or smaller.":"HTML/ZIP upload must be 3 MB or smaller.");});
    stream.on("limit",()=>{failure=new Error(name==="logo"?"Icon must be 1 MB or smaller.":"HTML/ZIP upload must be 4 MB or smaller.");});
    stream.on("end",()=>{files[name]={buffer:Buffer.concat(chunks),filename:info.filename,mime:info.mimeType,size};});
   });
@@ -58,7 +58,7 @@ module.exports=async function(req,res){
   const uploadBase=release.upload_url.replace(/\{.*$/,"");
   const assets=[{name:"config.json",buffer:Buffer.from(JSON.stringify(c)),type:"application/json"}];
   if(files.appFile)assets.push({name:c.source.value,buffer:files.appFile.buffer,type:c.source.type==="zip"?"application/zip":"text/html"});
-  if(files.logo)assets.push({name:"logo.png",buffer:files.logo.buffer,type:"image/png"});
+  if(files.logo)assets.push({name:"logo.png",buffer:files.logo.buffer,type:files.logo.mime||"image/png"});
   for(const a of assets){
    const u=uploadBase+"?name="+encodeURIComponent(a.name);
    await ghUpload(u,token,a.buffer,a.type);
