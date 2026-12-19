@@ -25,7 +25,7 @@ input{width:100%;border:1px solid #33445f;background:#0c1525;color:white;border-
 <form id="buildForm">
 <label>Website source</label><div class="types" role="group" aria-label="Website source type"><button class="type" type="button" data-type="html" aria-pressed="true">HTML file</button><button class="type" type="button" data-type="zip" aria-pressed="false">ZIP website</button><button class="type" type="button" data-type="url" aria-pressed="false">Website URL</button></div>
 <label id="sourceLabel" for="source">Choose HTML file</label><input id="source" type="file" accept=".html,.htm,text/html" required><div class="small" id="sourceHint">Select your index.html file.</div>
-<div class="row"><div><label for="appName">Android app name</label><input id="appName" maxlength="50" value="My Website" required></div><div><label for="logo">App icon (optional)</label><input id="logo" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg"><div class="small">PNG or JPG, up to 5 MB.</div></div></div>
+<div class="row"><div><label for="appName">Android app name</label><input id="appName" maxlength="50" value="My Website" required><div class="small">Auto package name: <span id="packageNamePreview"></span></div></div><div><label for="logo">App icon (optional)</label><input id="logo" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg"><div class="small">PNG or JPG, up to 5 MB.</div></div></div>
 <button class="submit" id="submit" type="submit">Create APK <span aria-hidden="true">→</span></button>
 <div class="status" id="status" role="status" aria-live="polite"></div>
 </form></section>
@@ -34,13 +34,17 @@ input{width:100%;border:1px solid #33445f;background:#0c1525;color:white;border-
 </main>
 <script>
 const $=id=>document.getElementById(id);let sourceType="html";const source=$("source"),logo=$("logo"),status=$("status"),submit=$("submit");
+const packageSuffix=Math.random().toString(36).slice(2,8);
+function packageFor(name){const slug=name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g,"").slice(0,24)||"app";return "com.apkcreator."+slug+packageSuffix;}
+function updatePackagePreview(){$("packageNamePreview").textContent=packageFor($("appName").value||"app");}
+$("appName").addEventListener("input",updatePackagePreview);updatePackagePreview();
 function setType(type){sourceType=type;document.querySelectorAll(".type").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.type===type)));source.value="";source.type=type==="url"?"url":"file";source.required=true;source.accept=type==="html"?".html,.htm,text/html":type==="zip"?".zip,application/zip":"";$("sourceLabel").textContent=type==="url"?"Website URL":type==="zip"?"Choose ZIP website":"Choose HTML file";$("sourceHint").textContent=type==="url"?"Enter a public HTTPS website URL.":type==="zip"?"ZIP must contain index.html at its root or inside one top-level folder.":"Select your index.html file.";logo.disabled=type==="url";if(type==="url")source.placeholder="https://example.com";}
 document.querySelectorAll(".type").forEach(b=>b.addEventListener("click",()=>setType(b.dataset.type)));
 function show(message){status.classList.add("show");status.textContent=message;}
 async function json(response){const text=await response.text();try{return JSON.parse(text)}catch{throw new Error("Server returned an invalid response. Please try again later.")}}
 $("buildForm").addEventListener("submit",async e=>{e.preventDefault();submit.disabled=true;status.classList.remove("show");status.replaceChildren();let requestId="";
 try{
- const config={source:{type:sourceType,value:sourceType==="url"?source.value.trim():sourceType==="html"?"upload.html":"upload.zip"},app:{name:$("appName").value.trim(),logo:"",packageName:"",versionName:"1.0.0",versionCode:1,minSdk:23},splash:{mode:"default",image:null},bars:{mode:"color",top:"#000000",bottom:"#000000"},notifications:{enabled:false},permissions:[]};
+ const config={source:{type:sourceType,value:sourceType==="url"?source.value.trim():sourceType==="html"?"upload.html":"upload.zip"},app:{name:$("appName").value.trim(),logo:"",packageName:packageFor($("appName").value.trim()),versionName:"1.0.0",versionCode:1,minSdk:23},splash:{mode:"default",image:null},bars:{mode:"color",top:"#000000",bottom:"#000000"},notifications:{enabled:false},permissions:[]};
  let base="";const cfgRes=await fetch("/api/config",{cache:"no-store"});const cfg=await json(cfgRes);if(!cfgRes.ok)throw new Error(cfg.error||"Build service is not configured.");base=cfg.backendUrl.replace(/\/$/,"");
  let response;if(sourceType==="url"){response=await fetch(base+"/api/build",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({config})});}
  else{if(!source.files[0])throw new Error("Please select your website file.");const form=new FormData();form.append("config",JSON.stringify(config));form.append("appFile",source.files[0]);if(logo.files[0])form.append("logo",logo.files[0]);response=await fetch(base+"/api/build",{method:"POST",body:form});}
