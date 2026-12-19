@@ -147,4 +147,25 @@ async function handleMcp(req,res){
 
 const server=createServer(async(req,res)=>{try{if(!cors(req,res))return send(res,403,{error:"Origin not allowed."});if(req.method==="OPTIONS"){res.writeHead(204);return res.end();}const u=new URL(req.url||"/","http://localhost");if(req.method==="GET"&&u.pathname==="/"){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});return res.end(TEST_PAGE);}if(req.method==="GET"&&u.pathname==="/health")return send(res,200,{ok:true,service:"apk-creator-api"});if(u.pathname.startsWith("/api/admin/")){if(!auth(req))return send(res,401,{error:"Unauthorized."});return send(res,404,{error:"Admin endpoint not implemented."});}if(req.method==="POST"&&u.pathname==="/api/build")return await handleBuild(req,res);if(req.method==="POST"&&u.pathname==="/api/mcp"){if(!mcpProxyAuth(req))return send(res,401,{error:"MCP requests must use the authenticated Vercel connector."});return await handleMcp(req,res);}const m=req.method==="GET"&&u.pathname.match(/^\/api\/build\/([0-9a-f-]{36})$/i);if(m){if(!statusRate(req))return send(res,429,{error:"Status rate limit exceeded: maximum "+MAX_STATUS_REQUESTS_PER_MINUTE+" requests per minute per IP."});const id=m[1],j=jobs.get(id);if(j)return send(res,200,{requestId:id,status:j.state,conclusion:j.conclusion||null,runUrl:j.runUrl||null,downloadUrl:j.downloadUrl||null,error:j.error||null,queuePosition:j.state==="queued"?queue.indexOf(j)+1:0,activeBuilds:activeCount,maxConcurrentBuilds:MAX_CONCURRENT_BUILDS});const run=await findRun(id);if(!run)return send(res,404,{error:"Build request not found on this backend."});const rel=run.status==="completed"&&run.conclusion==="success"?await publicRelease("apk-"+id):null;return send(res,200,{requestId:id,status:run.status,conclusion:run.conclusion||null,runUrl:run.html_url,downloadUrl:rel?.assets?.find(a=>a.name==="app.apk")?.browser_download_url||null});}return send(res,404,{error:"Not found."});}catch(e){console.error("[api]",e);return send(res,e.status||500,{error:e.status?e.message:"Backend request failed. Check server logs and GitHub token permissions."});}});
 server.requestTimeout=60*60*1000;server.headersTimeout=65*60*1000;server.keepAliveTimeout=5000;
-if(!GITHUB_TOKEN)console.warn("GITHUB_TOKEN is missing.");server.listen(PORT,"0.0.0.0",()=>console.log("APK Creator API listening on "+PORT+" (MAX_UPLOAD_MB="+MAX_UPLOAD_MB+", MAX_LOGO_MB="+MAX_LOGO_MB+", MAX_CONCURRENT_BUILDS="+MAX_CONCURRENT_BUILDS+", MAX_BUILDS_PER_IP_PER_DAY="+MAX_BUILDS_PER_IP_PER_DAY+")"));
+async function githubStartupCheck(){
+ console.info("[startup] GitHub token source: process.env.GITHUB_TOKEN (value hidden); configured="+Boolean(GITHUB_TOKEN));
+ if(!GITHUB_TOKEN){console.error("[startup] GitHub checks skipped: GITHUB_TOKEN is missing.");return;}
+ const checks=[
+  {name:"repository GET /repos/{owner}/{repo}",path:""},
+  {name:"release-list GET /repos/{owner}/{repo}/releases?per_page=1",path:"/releases?per_page=1"}
+ ];
+ for(const check of checks){
+  const started=performance.now();
+  try{
+   await gh(check.path);
+   console.info("[startup] PASS "+check.name+" using env GITHUB_TOKEN ("+((performance.now()-started)/1000).toFixed(3)+"s)");
+  }catch(e){
+   const status=String(e?.message||"").match(/GitHub API (\\d{3})/)?.[1]||"unknown";
+   console.error("[startup] FAIL "+check.name+" using env GITHUB_TOKEN; HTTP="+status+"; "+String(e?.message||e).slice(0,240));
+  }
+ }
+}
+server.listen(PORT,"0.0.0.0",()=>{
+ console.log("APK Creator API listening on "+PORT+" (MAX_UPLOAD_MB="+MAX_UPLOAD_MB+", MAX_LOGO_MB="+MAX_LOGO_MB+", MAX_CONCURRENT_BUILDS="+MAX_CONCURRENT_BUILDS+", MAX_BUILDS_PER_IP_PER_DAY="+MAX_BUILDS_PER_IP_PER_DAY+")");
+ void githubStartupCheck();
+});
