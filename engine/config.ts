@@ -11,7 +11,7 @@ export type BuildConfig=z.infer<typeof schema>;
 export async function loadConfig(file:string):Promise<BuildConfig>{
  const base=path.dirname(path.resolve(file));const c=schema.parse(JSON.parse(await readFile(file,"utf8")) as unknown);
  c.source.value=c.source.type==="url"?c.source.value:path.resolve(base,c.source.value);
- if(c.app.logo)c.app.logo=path.resolve(base,c.app.logo);if(c.notifications.googleServicesFile)c.notifications.googleServicesFile=path.resolve(base,c.notifications.googleServicesFile);if(c.splash.image)c.splash.image=path.resolve(base,c.splash.image);
+ if(c.app.logo)c.app.logo=path.resolve(base,c.app.logo);if(c.notifications.googleServicesFile){if(path.isAbsolute(c.notifications.googleServicesFile)||c.notifications.googleServicesFile.split(/[\\/]/).includes(".."))throw Error("Firebase config path must stay inside the build workspace.");c.notifications.googleServicesFile=path.resolve(base,c.notifications.googleServicesFile);if(!c.notifications.googleServicesFile.startsWith(base+path.sep))throw Error("Firebase config path must stay inside the build workspace.");}if(c.splash.image)c.splash.image=path.resolve(base,c.splash.image);
  c.app.name=c.app.name.trim();if(!c.app.name)throw Error("App name cannot be blank.");
  if(c.app.packageName&&!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,5}$/.test(c.app.packageName))throw Error("Invalid package name.");
  if(c.source.type==="url"){const u=new URL(c.source.value);if(!["http:","https:"].includes(u.protocol)||u.username||u.password)throw Error("Source URL must be HTTP(S), without credentials.");}
