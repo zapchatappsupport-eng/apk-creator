@@ -62,7 +62,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(32, 32, 32, 32)
-            setBackgroundColor(android.graphics.Color.rgb(16, 24, 39))
+            setBackgroundColor(android.graphics.Color.BLACK)
         }
 
         val heading = TextView(this).apply {
@@ -75,7 +75,7 @@ class MainActivity : AppCompatActivity() {
         status = TextView(this).apply {
             text = "Sign in to continue."
             textSize = 15f
-            setTextColor(android.graphics.Color.LTGRAY)
+            setTextColor(android.graphics.Color.rgb(138, 138, 138))
             gravity = Gravity.CENTER
             setPadding(0, 24, 0, 24)
         }
