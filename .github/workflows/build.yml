@@ -36,8 +36,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Check backend API JavaScript syntax
-        run: node --check backend/server.mjs
+      - name: Check backend and MCP API JavaScript syntax
+        run: |
+          node --check backend/server.mjs
+          node --check api/mcp.js
       - name: Add preinstalled Android SDK tools to PATH
         run: echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
       - name: Cache Android SDK packages
