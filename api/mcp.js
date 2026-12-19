@@ -64,8 +64,11 @@ async function readJsonBody(req, max = 1024 * 1024) {
 async function saveFirebaseCredentials(uid, body) {
   const packageName = String(body.packageName || "");
   const account = body.serviceAccount;
+  const googleServices = body.googleServices;
   if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,5}$/.test(packageName)) throw new Error("A valid Android package name is required.");
   if (!account || typeof account !== "object" || !account.project_id || !account.client_email || !account.private_key) throw new Error("The uploaded file must be a Firebase Service Account JSON.");
+  const clientMatches = (googleServices?.client || []).some(x => x.client_info?.android_client_info?.package_name === packageName);
+  if (!googleServices?.project_info?.project_id || googleServices.project_info.project_id !== account.project_id || !clientMatches) throw new Error("The Service Account JSON and google-services.json must belong to the same Firebase project and Android package.");
   const appName = "verify-" + crypto.randomUUID();
   const app = initializeApp({ credential: cert(account) }, appName);
   try {
