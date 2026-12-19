@@ -87,6 +87,7 @@ async function sendUserPush(uid, body) {
   const title = String(body.title || "").trim().slice(0, 100);
   const message = String(body.message || body.body || "").trim().slice(0, 500);
   const imageUrl = body.imageUrl ? String(body.imageUrl) : "";
+  const sound = body.sound === "silent" ? "silent" : "default";
   if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,5}$/.test(packageName) || !title || !message) throw new Error("packageName, title and message are required.");
   if (imageUrl && new URL(imageUrl).protocol !== "https:") throw new Error("Notification image must use HTTPS.");
   const docId = crypto.createHash("sha256").update(packageName).digest("hex");
@@ -100,8 +101,8 @@ async function sendUserPush(uid, body) {
   const messageId = await getMessaging(app).send({
     topic: topicFor(packageName),
     notification,
-    data: { packageName, title, body: message },
-    android: { priority: "high" }
+    data: { packageName, title, body: message, sound },
+    android: { priority: "high", notification: { channelId: sound === "silent" ? "apk_creator_silent" : "apk_creator_default" } }
   });
   return { ok: true, packageName, messageId, target: "all subscribed devices for this app" };
 }
@@ -175,7 +176,7 @@ module.exports = async function handler(req, res) {
     if (message.method === "tools/list" && payload.result?.tools) {
       payload.result.tools.push(
         { name: "list_registered_apps", description: "List Android apps whose Firebase push credentials are registered to your APK Creator account.", inputSchema: { type: "object", properties: {} } },
-        { name: "send_push_notification", description: "Send a push notification to devices subscribed to one of your registered APK Creator apps. Requires verified Firebase Service Account credentials.", inputSchema: { type: "object", properties: { packageName: { type: "string" }, title: { type: "string" }, message: { type: "string" }, imageUrl: { type: "string" } }, required: ["packageName", "title", "message"] } }
+        { name: "send_push_notification", description: "Send a push notification to devices subscribed to one of your registered APK Creator apps. Requires verified Firebase Service Account credentials.", inputSchema: { type: "object", properties: { packageName: { type: "string" }, title: { type: "string" }, message: { type: "string" }, imageUrl: { type: "string" }, sound: { type: "string", enum: ["default", "silent"] } }, required: ["packageName", "title", "message"] } }
       );
     }
     if (message.method === "tools/call" && message.params?.name === "create_apk_build" && payload.result?.structuredContent?.requestId) {
