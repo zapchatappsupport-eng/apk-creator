@@ -52,7 +52,7 @@ function decryptCredentials(value) {
 function firebaseAppName(uid, packageName) {
   return "user-fcm-" + crypto.createHash("sha256").update(uid + ":" + packageName).digest("hex").slice(0, 24);
 }
-function topicFor(packageName) { return "apk_" + packageName.replace(/\\./g, "_"); }
+function topicFor(packageName) { return "apk_" + packageName.replace(/\./g, "_"); }
 async function readJsonBody(req, max = 1024 * 1024) {
   let raw = "";
   for await (const chunk of req) {
@@ -64,7 +64,7 @@ async function readJsonBody(req, max = 1024 * 1024) {
 async function saveFirebaseCredentials(uid, body) {
   const packageName = String(body.packageName || "");
   const account = body.serviceAccount;
-  if (!/^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,5}$/.test(packageName)) throw new Error("A valid Android package name is required.");
+  if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,5}$/.test(packageName)) throw new Error("A valid Android package name is required.");
   if (!account || typeof account !== "object" || !account.project_id || !account.client_email || !account.private_key) throw new Error("The uploaded file must be a Firebase Service Account JSON.");
   const appName = "verify-" + crypto.randomUUID();
   const app = initializeApp({ credential: cert(account) }, appName);
@@ -87,8 +87,8 @@ async function sendUserPush(uid, body) {
   const title = String(body.title || "").trim().slice(0, 100);
   const message = String(body.message || body.body || "").trim().slice(0, 500);
   const imageUrl = body.imageUrl ? String(body.imageUrl) : "";
-  if (!/^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,5}$/.test(packageName) || !title || !message) throw new Error("packageName, title and message are required.");
-  if (imageUrl && !/^https:\\/\\//i.test(imageUrl)) throw new Error("Notification image must use HTTPS.");
+  if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,5}$/.test(packageName) || !title || !message) throw new Error("packageName, title and message are required.");
+  if (imageUrl && !/^https:\/\/\//i.test(imageUrl)) throw new Error("Notification image must use HTTPS.");
   const docId = crypto.createHash("sha256").update(packageName).digest("hex");
   const snap = await firestore().collection("users").doc(uid).collection("firebaseApps").doc(docId).get();
   if (!snap.exists) throw new Error("Upload and verify this app's Firebase Service Account JSON first.");
