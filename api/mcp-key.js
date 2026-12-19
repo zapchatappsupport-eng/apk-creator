@@ -35,9 +35,20 @@ module.exports = async function handler(req, res) {
       return;
     }
     const keyHash = crypto.createHash("sha256").update(apiKey, "utf8").digest("hex");
-    await getFirestore(app).collection("users").doc(decoded.uid)
-      .collection("mcpKeys").doc("current")
-      .set({ keyHash, createdAt: FieldValue.serverTimestamp() });
+    const db = getFirestore(app);
+    const currentRef = db.collection("users").doc(decoded.uid).collection("mcpKeys").doc("current");
+    const current = await currentRef.get();
+    const batch = db.batch();
+    const previousHash = current.exists ? current.data()?.keyHash : null;
+    if (previousHash && previousHash !== keyHash) {
+      batch.delete(db.collection("mcpApiKeys").doc(previousHash));
+    }
+    batch.set(currentRef, { keyHash, createdAt: FieldValue.serverTimestamp() });
+    batch.set(db.collection("mcpApiKeys").doc(keyHash), {
+      uid: decoded.uid,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    await batch.commit();
     res.status(200).json({ ok: true });
   } catch (error) {
     console.error("[mcp-key]", error.message);
