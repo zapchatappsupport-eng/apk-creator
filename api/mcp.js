@@ -49,7 +49,7 @@ module.exports = async function handler(req, res) {
     if (req.method === "GET") return send(res, 200, CONNECT_PAGE, "text/html; charset=utf-8");
     if (req.method !== "POST") return send(res, 405, { error: "Method not allowed." });
     const identity = await authenticate(req);
-    if (!identity) { res.setHeader("www-authenticate", "Bearer realm=\"The APK Creator MCP\""); return send(res, 401, { error: "Invalid or missing API key. Generate a key in your APK Creator account." }); }
+    if (!identity) return send(res, 401, { error: "Invalid or missing API key. Generate a key in your APK Creator account." });
     if (new URL(req.url, "https://local").searchParams.get("action") === "verify") {
       return send(res, 200, { ok: true, message: "API key verified." });
     }
