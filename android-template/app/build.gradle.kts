@@ -1,4 +1,5 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
 fun p(k:String,d:String)=providers.gradleProperty(k).orElse(d).get()
 fun q(s:String)="\""+s.replace("\\","\\\\").replace("\"","\\\"")+"\""
 android {
@@ -21,4 +22,7 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("androidx.core:core:1.15.0")
 }
