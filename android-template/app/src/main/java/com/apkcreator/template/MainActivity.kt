@@ -65,7 +65,7 @@ class MainActivity : Activity() {
   }
   val source=assets.open("source-url.txt").bufferedReader().use{it.readText().trim()}
   if(source.isNotEmpty()){startHost=Uri.parse(source).host;web.loadUrl(source)}else web.loadUrl("file:///android_asset/site/index.html")
-  if(selected.contains("notifications")) FirebaseMessaging.getInstance().subscribeToTopic("apk_"+packageName.replace(".","_"))
+  if(selected.contains("notifications")) { AppNotificationChannels.create(this); FirebaseMessaging.getInstance().subscribeToTopic("apk_"+packageName.replace(".","_")) }
   askSelectedAtLaunch()
  }
  private fun showSplash(){if(BuildConfig.SPLASH_MODE=="off")return
