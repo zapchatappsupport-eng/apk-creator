@@ -151,34 +151,24 @@ class DashboardActivity : AppCompatActivity() {
         val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(13, 21, 35)) }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(22), dp(16), dp(28))
+            setPadding(dp(16), dp(18), dp(16), dp(28))
         }
         scroll.addView(root)
         setContentView(scroll)
 
-        val user = FirebaseAuth.getInstance().currentUser
-        root.addView(text("THE APK CREATOR", 12f, Color.rgb(105, 155, 255)))
-        addGap(root, 5)
-        root.addView(text("Build your Android app", 26f))
-        addGap(root, 4)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        heading.addView(text("THE APK CREATOR", 12f, Color.rgb(105, 155, 255)))
+        heading.addView(text("Build your Android app", 23f))
+        header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(button("☰") { showProfileMenu() }, LinearLayout.LayoutParams(dp(58), dp(48)))
+        root.addView(header)
+        addGap(root, 8)
         root.addView(text("Create an APK from your website, HTML file or ZIP.", 13f, Color.rgb(169, 181, 201)))
         addGap(root, 18)
-
-        val account = section(root, "Your account", user?.email ?: user?.displayName ?: "Google account")
-        account.addView(button("Sign out") {
-            FirebaseAuth.getInstance().signOut()
-            startActivity(Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-            })
-            finish()
-        }, LinearLayout.LayoutParams(-1, dp(46)))
-
-        val mcp = section(root, "AI / MCP connection", "Connect your own AI client to your APK Creator account.")
-        mcp.addView(text("Shared MCP URL", 12f, Color.rgb(183, 196, 216)))
-        mcp.addView(text("https://theapkcreator.vercel.app/mcp", 14f, Color.rgb(105, 155, 255)))
-        addGap(mcp, 8)
-        mcp.addView(button("Generate / Regenerate API Key", true) { generateMcpKey() }, LinearLayout.LayoutParams(-1, dp(48)))
-        mcp.addView(text("Your key is shown only once. Regenerating it disables the previous key.", 11f, Color.rgb(169, 181, 201)))
 
         val source = section(root, "1. Website source", "Choose how your website will be loaded into the APK.")
         val choices = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
@@ -233,17 +223,49 @@ class DashboardActivity : AppCompatActivity() {
         permissionStorage = check(perms, "Storage")
         permissionNotifications = check(perms, "Notifications (generated app support is limited)")
 
-        val build = section(root, "5. Build APK", "Uploads are limited by the backend configuration (currently 50 MB).")
-        statusText = text("Ready when your backend URL is configured.", 13f, Color.rgb(177, 193, 216))
+        val build = section(root, "5. Build APK", "Your build server is connected automatically.")
+        statusText = text("Ready to create your APK.", 13f, Color.rgb(177, 193, 216))
         build.addView(statusText)
         addGap(build, 12)
         build.addView(button("Create APK", true) { submitBuild() }, LinearLayout.LayoutParams(-1, dp(52)))
 
-        val history = section(root, "Recent builds", "Builds saved on this device.")
+        val history = section(root, "Recent builds", "Builds saved to your account and this device.")
         renderHistory(history)
         root.addView(text("The APK Creator • Free to use", 11f, Color.rgb(123, 138, 160)).apply { gravity = Gravity.CENTER })
     }
 
+    private fun showProfileMenu() {
+        val user = FirebaseAuth.getInstance().currentUser
+        val profile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        profile.addView(text(user?.displayName ?: "Your account", 18f))
+        addGap(profile, 3)
+        profile.addView(text(user?.email ?: "Google account", 13f, Color.rgb(169, 181, 201)))
+        addGap(profile, 18)
+        profile.addView(text("MCP CONNECTION", 11f, Color.rgb(105, 155, 255)))
+        addGap(profile, 5)
+        profile.addView(text("https://theapkcreator.vercel.app/mcp", 13f, Color.WHITE))
+        addGap(profile, 10)
+        profile.addView(text("Generate an API key to connect your own AI client. The key is shown only once. Regenerating it disables the previous key.", 12f, Color.rgb(169, 181, 201)))
+        addGap(profile, 10)
+        profile.addView(button("Generate / Regenerate API Key", true) { generateMcpKey() },
+            LinearLayout.LayoutParams(-1, dp(48)))
+        addGap(profile, 8)
+        profile.addView(button("Sign out") {
+            FirebaseAuth.getInstance().signOut()
+            startActivity(Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            })
+            finish()
+        }, LinearLayout.LayoutParams(-1, dp(46)))
+        AlertDialog.Builder(this)
+            .setTitle("Profile")
+            .setView(profile)
+            .setPositiveButton("Close", null)
+            .show()
+    }
 
     private fun enablePushNotifications() {
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
