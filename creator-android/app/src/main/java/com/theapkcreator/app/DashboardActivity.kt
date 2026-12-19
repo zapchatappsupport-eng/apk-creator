@@ -23,6 +23,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.messaging.FirebaseMessaging
+import com.google.android.gms.tasks.Tasks
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.auth.FirebaseAuth
 import org.json.JSONArray
@@ -309,40 +310,48 @@ class DashboardActivity : AppCompatActivity() {
             .setPositiveButton("Generate") { _, _ ->
                 worker.execute {
                     try {
+                        val idToken = Tasks.await(user.getIdToken(true)).token
+                            ?: throw IllegalStateException("Could not verify your Google account. Please sign in again.")
                         val bytes = ByteArray(32)
                         SecureRandom().nextBytes(bytes)
                         val key = "apk_live_" + Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-                        val hash = MessageDigest.getInstance("SHA-256")
-                            .digest(key.toByteArray(Charsets.UTF_8))
-                            .joinToString("") { "%02x".format(it) }
-                        FirebaseFirestore.getInstance().collection("users").document(user.uid)
-                            .collection("mcpKeys").document("current")
-                            .set(mapOf("keyHash" to hash, "createdAt" to FieldValue.serverTimestamp()))
-                            .addOnSuccessListener {
-                                runOnUiThread {
-                                    val input = EditText(this).apply {
-                                        setText(key)
-                                        isSingleLine = true
-                                        setTextIsSelectable(true)
-                                    }
-                                    AlertDialog.Builder(this)
-                                        .setTitle("Copy your MCP API key")
-                                        .setMessage("Save this key somewhere safe. It will not be shown again.")
-                                        .setView(input)
-                                        .setPositiveButton("Copy key") { _, _ ->
-                                            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            clipboard.setPrimaryClip(ClipData.newPlainText("The APK Creator MCP API key", key))
-                                            Toast.makeText(this, "API key copied.", Toast.LENGTH_SHORT).show()
-                                        }
-                                        .setNegativeButton("Close", null)
-                                        .show()
+                        val connection = (URL("https://theapkcreator.vercel.app/api/mcp-key").openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 20000
+                            readTimeout = 30000
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                            setRequestProperty("Authorization", "Bearer $idToken")
+                        }
+                        connection.outputStream.use { it.write(JSONObject().put("apiKey", key).toString().toByteArray(Charsets.UTF_8)) }
+                        val code = connection.responseCode
+                        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                        val response = BufferedReader(InputStreamReader(stream)).use { it.readText() }
+                        connection.disconnect()
+                        val payload = JSONObject(response)
+                        if (code !in 200..299) throw IllegalStateException(payload.optString("error").ifBlank { "Server returned HTTP $code." })
+                        runOnUiThread {
+                            val input = EditText(this).apply {
+                                setText(key)
+                                isSingleLine = true
+                                setTextIsSelectable(true)
+                            }
+                            AlertDialog.Builder(this)
+                                .setTitle("Copy your MCP API key")
+                                .setMessage("Save this key somewhere safe. It will not be shown again.")
+                                .setView(input)
+                                .setPositiveButton("Copy key") { _, _ ->
+                                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("The APK Creator MCP API key", key))
+                                    Toast.makeText(this, "API key copied.", Toast.LENGTH_SHORT).show()
                                 }
-                            }
-                            .addOnFailureListener { error ->
-                                runOnUiThread { Toast.makeText(this, "Could not save API key: " + (error.localizedMessage ?: "Try again."), Toast.LENGTH_LONG).show() }
-                            }
+                                .setNegativeButton("Close", null)
+                                .show()
+                        }
                     } catch (error: Exception) {
-                        runOnUiThread { Toast.makeText(this, "Could not generate API key.", Toast.LENGTH_LONG).show() }
+                        runOnUiThread {
+                            Toast.makeText(this, "Could not save API key: " + (error.localizedMessage ?: "Please try again."), Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             }.show()
