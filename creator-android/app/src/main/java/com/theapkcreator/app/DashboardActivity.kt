@@ -444,11 +444,30 @@ class DashboardActivity : AppCompatActivity() {
 
     private fun readResponse(conn: HttpURLConnection): JSONObject {
         val code = conn.responseCode
+        val contentType = conn.getHeaderField("Content-Type").orEmpty()
         val stream: InputStream = if (code in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
         val body = BufferedReader(InputStreamReader(stream)).use { it.readText() }
+        val endpoint = conn.url?.toString().orEmpty()
         conn.disconnect()
-        val json = JSONObject(body.ifBlank { "{}" })
-        if (code !in 200..299) throw IllegalStateException(json.optString("error").ifBlank { "Server returned HTTP $code" })
+
+        val trimmed = body.trim()
+        val json = try {
+            JSONObject(trimmed.ifBlank { "{}" })
+        } catch (_: Exception) {
+            val format = if (
+                contentType.contains("text/html", ignoreCase = true) ||
+                trimmed.startsWith("<!DOCTYPE", ignoreCase = true) ||
+                trimmed.startsWith("<html", ignoreCase = true)
+            ) "HTML" else "non-JSON"
+            val preview = trimmed.replace(Regex("\\s+"), " ").take(220)
+            throw IllegalStateException(
+                "Server returned $format instead of JSON (HTTP $code) from $endpoint. $preview"
+            )
+        }
+
+        if (code !in 200..299) {
+            throw IllegalStateException(json.optString("error").ifBlank { "Server returned HTTP $code" })
+        }
         return json
     }
 
