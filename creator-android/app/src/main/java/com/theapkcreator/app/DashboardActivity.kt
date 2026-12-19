@@ -1,6 +1,8 @@
 package com.theapkcreator.app
 
 import android.app.Activity
+import android.app.DownloadManager
+import android.os.Environment
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -383,7 +385,7 @@ class DashboardActivity : AppCompatActivity() {
                             statusText.text = if (download.isNotBlank()) "Build completed! Your APK is ready." else "Build completed, but the download link is not available yet."
                             if (download.isNotBlank()) {
                                 val downloadButton = button("Download APK", true) {
-                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(download)))
+                                    downloadApk(download, name)
                                 }
                                 (statusText.parent as? LinearLayout)?.addView(downloadButton)
                             }
@@ -478,6 +480,30 @@ class DashboardActivity : AppCompatActivity() {
         return readResponse(conn)
     }
 
+    private fun downloadApk(downloadUrl: String, appName: String) {
+        try {
+            val uri = Uri.parse(downloadUrl)
+            if (uri.scheme != "https") {
+                Toast.makeText(this, "Invalid APK download link.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val safeName = appName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "app" }
+            val request = DownloadManager.Request(uri)
+                .setTitle("$appName APK")
+                .setDescription("Downloading your APK")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(false)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "$safeName.apk")
+            val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+            manager.enqueue(request)
+            Toast.makeText(this, "APK download started. Check Downloads / notifications.", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Could not start download: " + (e.localizedMessage ?: "Try again."), Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun saveHistory(name: String, id: String, state: String, download: String, configJson: String = "") {
         val list = try { JSONArray(prefs.getString("history", "[]")) } catch (_: Exception) { JSONArray() }
         val next = JSONArray().put(JSONObject().put("name", name).put("id", id).put("state", state)
@@ -509,7 +535,7 @@ class DashboardActivity : AppCompatActivity() {
             row.addView(text(item.optString("name"), 14f))
             row.addView(text(item.optString("state").uppercase() + " • " + item.optString("id"), 11f, Color.rgb(169, 181, 201)))
             val link = item.optString("download")
-            if (link.isNotBlank()) row.addView(button("Download APK") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) })
+            if (link.isNotBlank()) row.addView(button("Download APK") { downloadApk(link, "app") })
             parent.addView(row)
             if (i < list.length() - 1) {
                 val line = View(this).apply { setBackgroundColor(Color.rgb(48, 61, 82)) }
@@ -536,7 +562,7 @@ class DashboardActivity : AppCompatActivity() {
                         row.addView(text(doc.getString("name") ?: "Unnamed app", 14f))
                         row.addView(text((doc.getString("state") ?: "saved").uppercase() + " • " + doc.id, 11f, Color.rgb(169, 181, 201)))
                         val link = doc.getString("downloadUrl").orEmpty()
-                        if (link.isNotBlank()) row.addView(button("Download APK") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) })
+                        if (link.isNotBlank()) row.addView(button("Download APK") { downloadApk(link, "app") })
                         parent.addView(row)
                     }
                 }
