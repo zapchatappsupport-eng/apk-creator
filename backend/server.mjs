@@ -160,7 +160,7 @@ async function githubStartupCheck(){
    await gh(check.path);
    console.info("[startup] PASS "+check.name+" using env GITHUB_TOKEN ("+((performance.now()-started)/1000).toFixed(3)+"s)");
   }catch(e){
-   const status=String(e?.message||"").match(/GitHub API (\\d{3})/)?.[1]||"unknown";
+   const status=String(e?.message||"").match(/GitHub API (\d{3})/)?.[1]||"unknown";
    console.error("[startup] FAIL "+check.name+" using env GITHUB_TOKEN; HTTP="+status+"; "+String(e?.message||e).slice(0,240));
   }
  }
