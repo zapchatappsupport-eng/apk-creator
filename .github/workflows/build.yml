@@ -17,7 +17,7 @@ on:
         required: false
         type: string
       upload_tag:
-        description: Temporary upload release tag for app and logo files
+        description: Temporary upload release tag for app, logo and Firebase config files
         required: false
         type: string
 permissions:
