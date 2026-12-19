@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import {performance} from "node:perf_hooks";
 import {createWriteStream} from "node:fs";
 import {Transform} from "node:stream";
 import {pipeline} from "node:stream/promises";
@@ -81,8 +82,9 @@ async function stageSource(c:BuildConfig,assets:string){
  await extractZip(c.source.value,site);
 }
 export async function prepare(c:BuildConfig,work:string){
- const root=path.resolve("android-template"),project=path.join(work,"android");await fs.cp(root,project,{recursive:true});
- const assets=path.join(project,"app/src/main/assets");await stageSource(c,assets);await icons(c,project);
+ const root=path.resolve("android-template"),project=path.join(work,"android");
+ let t=performance.now();await fs.cp(root,project,{recursive:true});console.log("[timing] template-copy "+((performance.now()-t)/1000).toFixed(3)+"s");
+ const assets=path.join(project,"app/src/main/assets");t=performance.now();await stageSource(c,assets);console.log("[timing] source-stage-and-unzip "+((performance.now()-t)/1000).toFixed(3)+"s");t=performance.now();await icons(c,project);console.log("[timing] icon-generation "+((performance.now()-t)/1000).toFixed(3)+"s");t=performance.now();
  const id=c.app.packageName||packageFor(c.app.name);
  if(c.notifications.enabled){if(!c.notifications.googleServicesFile)throw Error("Upload google-services.json to enable Firebase notifications.");const firebasePath=c.notifications.googleServicesFile;const firebase=JSON.parse(await fs.readFile(firebasePath,"utf8"));const client=firebase.client?.find((x:any)=>x.client_info?.android_client_info?.package_name===id);if(!firebase.project_info?.project_id||!client)throw Error("google-services.json must contain an Android app registered with the exact APK package name.");await fs.copyFile(firebasePath,path.join(project,"app/google-services.json"));}
  const perms:Record<string,string[]>={camera:["android.permission.CAMERA"],microphone:["android.permission.RECORD_AUDIO"],location:["android.permission.ACCESS_FINE_LOCATION","android.permission.ACCESS_COARSE_LOCATION"],storage:["android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO"],notifications:["android.permission.POST_NOTIFICATIONS"]};
@@ -93,5 +95,6 @@ export async function prepare(c:BuildConfig,work:string){
  await fs.appendFile(path.join(project,"gradle.properties"),[
  `APK_APP_NAME=${safeName.replace(/[^\\w .-]/g,"")}`,`APK_APP_ID=${id}`,`APK_VERSION_NAME=${c.app.versionName}`,`APK_VERSION_CODE=${c.app.versionCode}`,`APK_SPLASH_MODE=${c.splash.mode}`,`APK_BAR_MODE=${c.bars.mode}`,`APK_STATUS_COLOR=${c.bars.top}`,`APK_NAV_COLOR=${c.bars.bottom}`,`APK_PERMISSIONS=${c.permissions.join(",")}`].join("\n")+"\n");
  if(c.splash.mode==="custom"){if(!c.splash.image)throw Error("splash.image is required for custom mode.");const b=await fs.readFile(c.splash.image);if(b.length>10*MiB)throw Error("Splash image exceeds 10 MiB.");await fs.copyFile(c.splash.image,path.join(assets,"custom-splash"));}
+ console.log("[timing] manifest-firebase-and-build-config "+((performance.now()-t)/1000).toFixed(3)+"s");
  return project;
 }
