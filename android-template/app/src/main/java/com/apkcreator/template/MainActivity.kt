@@ -16,6 +16,7 @@ import android.webkit.URLUtil
 import android.widget.*
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.google.firebase.messaging.FirebaseMessaging
 
 class MainActivity : Activity() {
  private lateinit var web: WebView
@@ -64,6 +65,7 @@ class MainActivity : Activity() {
   }
   val source=assets.open("source-url.txt").bufferedReader().use{it.readText().trim()}
   if(source.isNotEmpty()){startHost=Uri.parse(source).host;web.loadUrl(source)}else web.loadUrl("file:///android_asset/site/index.html")
+  if(selected.contains("notifications")) FirebaseMessaging.getInstance().subscribeToTopic("apk_"+packageName.replace(".","_"))
   askSelectedAtLaunch()
  }
  private fun showSplash(){if(BuildConfig.SPLASH_MODE=="off")return
@@ -96,6 +98,6 @@ class MainActivity : Activity() {
 }
 class ApkCreatorBridge(private val activity:MainActivity){
  @JavascriptInterface fun requestPermission(name:String)=activity.bridgePermission(name)
- @JavascriptInterface fun notify(title:String,body:String)="unsupported: FCM is not configured in Phase 1"
+ @JavascriptInterface fun notify(title:String,body:String)="Push messages are delivered by Firebase Cloud Messaging." 
  @JavascriptInterface fun getFcmToken():String?=null
 }
