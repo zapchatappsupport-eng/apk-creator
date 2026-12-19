@@ -1,8 +1,0 @@
-{
-  "source":{"type":"html","value":"examples/site/index.html"},
-  "app":{"name":"My Website","logo":"","packageName":"","versionName":"1.0.0","versionCode":1,"minSdk":23},
-  "splash":{"mode":"default","image":null},
-  "bars":{"mode":"color","top":"#000000","bottom":"#000000"},
-  "notifications":{"enabled":false},
-  "permissions":[]
-}

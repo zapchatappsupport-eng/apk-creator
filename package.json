@@ -1,29 +1,11 @@
 {
-  "name": "apk-creator",
-  "version": "0.1.0",
+  "name": "the-apk-creator-demo",
+  "version": "1.0.0",
   "private": true,
-  "description": "Build Android WebView APKs from ZIP, HTML, or URL",
-  "license": "MIT",
   "engines": {
     "node": ">=20"
   },
-  "scripts": {
-    "build": "tsc -p engine/tsconfig.json",
-    "typecheck": "tsc -p engine/tsconfig.json --noEmit",
-    "build:apk": "npm run build && node engine/dist/cli.js",
-    "start:api": "node backend/server.mjs"
-  },
   "dependencies": {
-    "busboy": "^1.6.0",
-    "sharp": "^0.33.5",
-    "yauzl": "^3.2.0",
-    "zod": "^3.24.1",
-    "firebase-admin": "^13.0.0"
-  },
-  "devDependencies": {
-    "@types/busboy": "^1.5.4",
-    "@types/node": "^22.10.2",
-    "@types/yauzl": "^2.10.3",
-    "typescript": "^5.7.2"
+    "busboy": "^1.6.0"
   }
 }

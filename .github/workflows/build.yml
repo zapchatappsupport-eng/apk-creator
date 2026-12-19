@@ -1,160 +1,77 @@
 name: Build APK
-run-name: APK build / ${{ inputs.request_id || github.run_id }}
+run-name: APK build / \${{ inputs.request_id }}
 on:
   workflow_dispatch:
     inputs:
-      config:
-        description: Config file path (used when config_json_base64 is empty)
-        required: true
-        default: build-config.json
-        type: string
-      config_json_base64:
-        description: Optional base64-encoded JSON build config
-        required: false
-        type: string
       request_id:
-        description: Backend request ID used to correlate this build
-        required: false
+        description: Build request ID
+        required: true
         type: string
       upload_tag:
-        description: Temporary upload release tag for app, logo and Firebase config files
-        required: false
+        description: Temporary source release tag
+        required: true
         type: string
 permissions:
   contents: write
-  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout builder
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-      - uses: actions/setup-node@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          node-version: "20"
-      - name: Check backend and MCP API JavaScript syntax
+          python-version: "3.12"
+          cache: pip
+      - name: Install image preparation dependency
+        run: python -m pip install --disable-pip-version-check Pillow
+      - name: Install Android SDK packages
         run: |
-          node --check backend/server.mjs
-          node --check api/mcp.js
-      - name: Add preinstalled Android SDK tools to PATH
-        run: echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-      - name: Cache Android SDK packages
-        id: android-sdk-cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ env.ANDROID_HOME }}/platforms/android-35
-            ${{ env.ANDROID_HOME }}/build-tools/35.0.0
-          key: ${{ runner.os }}-android-sdk-platform35-buildtools3500-v1
-      - name: Accept Android SDK licenses and install packages
-        if: steps.android-sdk-cache.outputs.cache-hit != 'true'
-        run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Cache npm downloads
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-npm-${{ hashFiles('package.json') }}
-          restore-keys: |
-            ${{ runner.os }}-npm-
-      - name: Install Node dependencies
-        run: npm install --prefer-offline --no-audit --no-fund
-      - name: Compile engine
-        run: npm run build
-      - uses: gradle/actions/setup-gradle@v4
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle and cache
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Download temporary uploaded files
-        if: inputs.upload_tag != ''
+          cache-read-only: false
+      - name: Download private source upload
         env:
-          GH_TOKEN: ${{ github.token }}
-          UPLOAD_TAG: ${{ inputs.upload_tag }}
+          GH_TOKEN: \${{ github.token }}
+          UPLOAD_TAG: \${{ inputs.upload_tag }}
         run: |
-          mkdir -p .api-upload
-          gh release download "$UPLOAD_TAG" --dir .api-upload
-      - name: Prepare build configuration
+          mkdir -p .upload
+          gh release download "$UPLOAD_TAG" --repo "$GITHUB_REPOSITORY" --dir .upload
+      - name: Prepare Android project
+        run: python engine/prepare.py --config .upload/config.json --template android-template --out .build/android
+      - name: Compile APK
+        working-directory: .build/android
+        run: gradle --no-daemon --parallel --build-cache assembleDebug
+      - name: Publish APK release
         env:
-          CONFIG_JSON_BASE64: ${{ inputs.config_json_base64 }}
-          CONFIG_PATH_INPUT: ${{ inputs.config || 'build-config.json' }}
+          GH_TOKEN: \${{ github.token }}
+          REQUEST_ID: \${{ inputs.request_id }}
         run: |
-          if [ -n "${CONFIG_JSON_BASE64:-}" ]; then
-            printf '%s' "$CONFIG_JSON_BASE64" | base64 --decode > .api-build-config.json
-            echo "CONFIG_PATH=.api-build-config.json" >> "$GITHUB_ENV"
-          else
-            echo "CONFIG_PATH=$CONFIG_PATH_INPUT" >> "$GITHUB_ENV"
-          fi
-      - name: Build debug APK
-        env:
-          MAX_UPLOAD_MB: ${{ vars.MAX_UPLOAD_MB || '50' }}
-          MAX_LOGO_MB: ${{ vars.MAX_LOGO_MB || '5' }}
-          MAX_UNZIPPED_MB: ${{ vars.MAX_UNZIPPED_MB || '2048' }}
-          MAX_ZIP_FILES: ${{ vars.MAX_ZIP_FILES || '20000' }}
-        run: node engine/dist/cli.js --config "$CONFIG_PATH" --output dist/apk-creator.apk
-      - name: Publish public APK release
-        if: success() && inputs.request_id != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REQUEST_ID: ${{ inputs.request_id }}
-        run: |
-          gh release create "apk-$REQUEST_ID" dist/apk-creator.apk \
+          gh release create "apk-$REQUEST_ID" ".build/android/app/build/outputs/apk/debug/app-debug.apk" \
+            --repo "$GITHUB_REPOSITORY" \
             --title "APK build $REQUEST_ID" \
-            --notes "APK generated by APK Creator. This is a debug-signed APK."
-      - name: Upload workflow artifact (Phase 1 compatibility)
+            --notes "Generated by The APK Creator. Debug-signed APK for testing."
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: apk-creator-apk
-          path: dist/apk-creator.apk
-          if-no-files-found: error
-          retention-days: 14
-      - name: Remove temporary upload release
-        if: always() && inputs.upload_tag != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          UPLOAD_TAG: ${{ inputs.upload_tag }}
-        run: gh release delete "$UPLOAD_TAG" --yes --cleanup-tag || true
-      - name: Remove temporary workspace files
+          name: apk-\${{ inputs.request_id }}
+          path: .build/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+      - name: Remove private source upload
         if: always()
-        run: rm -rf .api-build-config.json .api-upload
-      - name: Build timing report
-        if: always()
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const run = await github.rest.actions.getWorkflowRun({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              run_id: context.runId
-            });
-            const jobs = await github.rest.actions.listJobsForWorkflowRun({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              run_id: context.runId,
-              per_page: 100
-            });
-            const seconds = (a, b) => a && b ? ((new Date(b) - new Date(a)) / 1000).toFixed(2) : "in progress";
-            const rows = [];
-            rows.push(["GitHub queue / runner wait", seconds(run.data.created_at, run.data.run_started_at)]);
-            for (const job of jobs.data.jobs || []) {
-              for (const step of job.steps || []) {
-                rows.push([step.name, seconds(step.started_at, step.completed_at)]);
-              }
-            }
-            await core.summary.addHeading("APK build timing (baseline)")
-              .addTable([["Stage", "Elapsed (seconds)"], ...rows])
-              .addRaw("\nThese are GitHub-reported step durations. Engine-level preparation and Gradle timings are logged separately by the CLI.\n")
-              .write();
-      - name: Keep only the 50 newest APK releases
-        if: success()
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --paginate --slurp "repos/${{ github.repository }}/releases?per_page=100" |
-            jq -r 'add | [.[] | select(.tag_name | startswith("apk-"))] | sort_by(.created_at) | reverse | .[50:] | .[].tag_name' |
-            while read -r tag; do
-              [ -z "$tag" ] || gh release delete "$tag" --yes --cleanup-tag
-            done
+          GH_TOKEN: \${{ github.token }}
+          UPLOAD_TAG: \${{ inputs.upload_tag }}
+        run: gh release delete "$UPLOAD_TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true

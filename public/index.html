@@ -44,18 +44,29 @@ function setType(type){sourceType=type;result.classList.remove("show");$("heroTi
 document.querySelectorAll(".sourceTab").forEach(b=>b.addEventListener("click",()=>setType(b.dataset.type)));
 function show(message){status.hidden=false;status.classList.add("show");status.textContent=message}
 async function json(response){const raw=await response.text();try{return JSON.parse(raw)}catch{throw new Error("Server returned an invalid response. Please try again.")}}
-$("buildForm").addEventListener("submit",async e=>{e.preventDefault();submit.disabled=true;status.hidden=false;status.classList.remove("show");status.replaceChildren();result.classList.remove("show");
+$("buildForm").addEventListener("submit",async e=>{
+e.preventDefault();submit.disabled=true;status.hidden=false;status.classList.remove("show");status.textContent="Preparing your APK request…";result.classList.remove("show");
 try{
-if(sourceType!=="url"&&!source.files[0])throw new Error("Please select your website file.");
-if(sourceType==="url"&&!/^https:\/\//i.test(source.value.trim()))throw new Error("Please enter a valid HTTPS website URL.");
-const appName=$("appName").value.trim();if(!appName)throw new Error("Please enter an app name.");
-const config={source:{type:sourceType,value:sourceType==="url"?source.value.trim():sourceType==="html"?"upload.html":"upload.zip"},app:{name:appName,logo:"",packageName:packageFor(appName),versionName:"1.0.0",versionCode:1,minSdk:23},splash:{mode:$("splashMode").value,image:null},bars:{mode:"color",top:$("statusColor").value,bottom:$("navColor").value},notifications:{enabled:false},permissions:[]};
-const cfgRes=await fetch("/api/config",{cache:"no-store"});const cfg=await json(cfgRes);if(!cfgRes.ok)throw new Error(cfg.error||"Build service is not configured.");const base=cfg.backendUrl.replace(/\/$/,"");let response;
-if(sourceType==="url"){response=await fetch(base+"/api/build",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({config})})}
-else{const form=new FormData();form.append("config",JSON.stringify(config));form.append("appFile",source.files[0]);if(logo.files[0])form.append("logo",logo.files[0]);response=await fetch(base+"/api/build",{method:"POST",body:form})}
-let data=await json(response);if(!response.ok)throw new Error(data.error||"Could not start APK build.");const requestId=data.requestId;show("Sent to GitHub build engine · "+requestId+"\nPreparing your APK…");const statusUrl=data.statusUrl||base+"/api/build/"+requestId;
-for(let i=0;i<1080;i++){await new Promise(resolve=>setTimeout(resolve,5000));const poll=await fetch(statusUrl,{cache:"no-store"});data=await json(poll);if(!poll.ok)throw new Error(data.error||"Could not check build status.");if(data.status==="completed"&&data.downloadUrl){status.hidden=true;$("resultName").textContent=appName;$("resultSource").textContent=sourceType==="url"?"Website URL":sourceType.toUpperCase()+" file";$("resultPackage").textContent=config.app.packageName;$("resultState").textContent="Completed";$("resultSub").textContent="Your APK is ready to download";$("downloadLink").href=data.downloadUrl;$("resultMark").textContent=appName.slice(0,1).toUpperCase();if(logo.files[0]){const img=document.createElement("img");img.src=URL.createObjectURL(logo.files[0]);img.alt="App icon";$("resultMark").replaceChildren(img)}result.classList.add("show");lastBuild={name:appName,url:data.downloadUrl};return}if(data.status==="failed")throw new Error(data.error||"APK build failed. Please try again.");show("Building your APK with GitHub Actions…"+(data.queuePosition?"\nQueue position: "+data.queuePosition:"")+"\nThis can take a few minutes. Keep this page open.")}
-show("Your build is still processing. Request ID: "+requestId+"\\nYou can return later and check the build status.");
+ if(sourceType!=="url"&&!source.files[0])throw new Error("Please select your website file.");
+ if(sourceType==="url"&&!/^https:\/\//i.test(source.value.trim()))throw new Error("Please enter a valid HTTPS website URL.");
+ const appName=$("appName").value.trim();if(!appName)throw new Error("Please enter an app name.");
+ const config={source:{type:sourceType,value:sourceType==="url"?source.value.trim():sourceType==="html"?"source.html":"source.zip"},app:{name:appName,logo:"",packageName:packageFor(appName),versionName:"1.0.0",versionCode:1,minSdk:23},splash:{mode:$("splashMode").value,image:null},bars:{mode:"color",top:$("statusColor").value,bottom:$("navColor").value},notifications:{enabled:false},permissions:[]};
+ const form=new FormData();form.append("config",JSON.stringify(config));if(sourceType!=="url")form.append("appFile",source.files[0]);if(logo.files[0])form.append("logo",logo.files[0]);
+ const response=await fetch("/api/build",{method:"POST",body:form});let data=await json(response);if(!response.ok)throw new Error(data.error||"Could not start APK build.");
+ const requestId=data.requestId;show("Request accepted · "+requestId+"\nGitHub Actions is preparing your APK…");
+ const statusUrl=data.statusUrl||("/api/build/"+encodeURIComponent(requestId));
+ for(let i=0;i<600;i++){
+  await new Promise(resolve=>setTimeout(resolve,3000));
+  const poll=await fetch(statusUrl,{cache:"no-store"});data=await json(poll);if(!poll.ok)throw new Error(data.error||"Could not check build status.");
+  if(data.status==="completed"&&data.downloadUrl){
+   status.hidden=true;$("resultName").textContent=appName;$("resultSource").textContent=sourceType==="url"?"Website URL":sourceType.toUpperCase()+" file";$("resultPackage").textContent=config.app.packageName;$("resultState").textContent="Completed";$("resultSub").textContent="Your APK is ready to download";$("downloadLink").href=data.downloadUrl;$("resultMark").textContent=appName.slice(0,1).toUpperCase();
+   if(logo.files[0]){const img=document.createElement("img");img.src=URL.createObjectURL(logo.files[0]);img.alt="App icon";$("resultMark").replaceChildren(img)}
+   result.classList.add("show");lastBuild={name:appName,url:data.downloadUrl};return;
+  }
+  if(data.status==="failed")throw new Error(data.error||"APK build failed. Please try again.");
+  show(data.status==="queued"?"Waiting for a GitHub Actions runner…":"Building your APK with GitHub Actions…");
+ }
+ show("Your build is still processing. Request ID: "+requestId+". You can return later and check the build status.");
 }catch(error){show(error.message||"Something went wrong.")}finally{submit.disabled=false}
 });
 </script></body></html>
