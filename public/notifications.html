@@ -11,8 +11,9 @@
 <button id="loadApps" class="secondary">Load my connected apps</button><div id="accountStatus" class="status"></div></section>
 <section class="card"><h2>Connect Firebase for an app</h2><p>Upload the Firebase Admin SDK Service Account JSON. It is encrypted on the server and never added to your APK.</p>
 <label for="packageName">Android package name</label><input id="packageName" placeholder="com.example.myapp">
+<label for="googleServices">Firebase Android config (google-services.json)</label><input id="googleServices" type="file" accept=".json,application/json">
 <label for="serviceAccount">Firebase Service Account JSON</label><input id="serviceAccount" type="file" accept=".json,application/json">
-<div class="note">This is NOT google-services.json. Download the private Service Account JSON from Firebase Console → Project settings → Service accounts. Never share this file in chat.</div>
+<div class="note">Upload both files from the same Firebase project. The Service Account JSON is private; google-services.json is the Android client config. The private key is encrypted on the server and never added to your APK.</div>
 <button id="verify">Verify and securely save credentials</button><div id="verifyStatus" class="status"></div></section>
 <section class="card"><h2>Send a push notification</h2>
 <label for="targetApp">Connected app</label><select id="targetApp"><option value="">Load your apps first</option></select>
@@ -30,6 +31,6 @@ async function api(action,body){if(!key())throw Error("Enter your APK Creator AP
 function show(id,msg){$(id).textContent=msg}
 function renderApps(){const select=$("targetApp");select.replaceChildren();if(!connectedApps.length){const o=document.createElement("option");o.value="";o.textContent="No Firebase apps connected";select.append(o);return}for(const app of connectedApps){const o=document.createElement("option");o.value=app.packageName;o.textContent=app.packageName+" · "+app.projectId;select.append(o)}}
 $("loadApps").onclick=async()=>{try{const d=await api("listFirebaseApps");connectedApps=d.apps||[];renderApps();show("accountStatus",connectedApps.length+" connected app(s) loaded.")}catch(e){show("accountStatus",e.message)}};
-$("verify").onclick=async()=>{try{const file=$("serviceAccount").files[0];if(!file)throw Error("Choose your Firebase Service Account JSON file.");const serviceAccount=JSON.parse(await file.text());const d=await api("registerFirebaseCredentials",{packageName:$("packageName").value.trim(),serviceAccount});show("verifyStatus","Verified and encrypted on server for "+d.packageName+" · Firebase project "+d.projectId);const apps=await api("listFirebaseApps");connectedApps=apps.apps||[];renderApps();}catch(e){show("verifyStatus",e.message)}};
+$("verify").onclick=async()=>{try{const file=$("serviceAccount").files[0],clientFile=$("googleServices").files[0];if(!file||!clientFile)throw Error("Choose both Firebase JSON files.");const serviceAccount=JSON.parse(await file.text()),googleServices=JSON.parse(await clientFile.text());const d=await api("registerFirebaseCredentials",{packageName:$("packageName").value.trim(),serviceAccount,googleServices});show("verifyStatus","Verified and encrypted on server for "+d.packageName+" · Firebase project "+d.projectId);const apps=await api("listFirebaseApps");connectedApps=apps.apps||[];renderApps();}catch(e){show("verifyStatus",e.message)}};
 $("send").onclick=async()=>{try{const d=await api("sendPush",{packageName:$("targetApp").value,title:$("title").value,message:$("message").value,imageUrl:$("imageUrl").value.trim(),sound:$("sound").value});show("sendStatus","Notification sent. Firebase message ID: "+d.messageId)}catch(e){show("sendStatus",e.message)}};
 </script></body></html>
