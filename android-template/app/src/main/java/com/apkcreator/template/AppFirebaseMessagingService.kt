@@ -1,7 +1,5 @@
 package com.apkcreator.template
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
@@ -20,15 +18,8 @@ class AppFirebaseMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(message)
         val title = message.notification?.title ?: message.data["title"] ?: getString(R.string.app_name)
         val body = message.notification?.body ?: message.data["body"] ?: ""
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channelId = "apk_creator_general"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            manager.getNotificationChannel(channelId) == null
-        ) {
-            manager.createNotificationChannel(
-                NotificationChannel(channelId, "App notifications", NotificationManager.IMPORTANCE_DEFAULT)
-            )
-        }
+        AppNotificationChannels.create(this)
+        val channelId = if (message.data["sound"] == "silent") "apk_creator_silent" else "apk_creator_default"
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         val pending = launch?.let {
             PendingIntent.getActivity(
