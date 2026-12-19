@@ -88,7 +88,7 @@ async function sendUserPush(uid, body) {
   const message = String(body.message || body.body || "").trim().slice(0, 500);
   const imageUrl = body.imageUrl ? String(body.imageUrl) : "";
   if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,5}$/.test(packageName) || !title || !message) throw new Error("packageName, title and message are required.");
-  if (imageUrl && !/^https:\/\/\//i.test(imageUrl)) throw new Error("Notification image must use HTTPS.");
+  if (imageUrl && new URL(imageUrl).protocol !== "https:") throw new Error("Notification image must use HTTPS.");
   const docId = crypto.createHash("sha256").update(packageName).digest("hex");
   const snap = await firestore().collection("users").doc(uid).collection("firebaseApps").doc(docId).get();
   if (!snap.exists) throw new Error("Upload and verify this app's Firebase Service Account JSON first.");
